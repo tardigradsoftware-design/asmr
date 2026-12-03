@@ -1,6 +1,6 @@
 // Line War: drawing, timing and sound around the rules in linewar-sim.js.
 
-import { simulateFit, cloneState, step, ARENA, SLOTS, slotAngle } from './linewar-sim.js';
+import { simulateDrama, cloneState, step, ARENA, SLOTS, slotAngle } from './linewar-sim.js';
 import { drawBadge } from '../entities.js';
 import { drawBackground, sticker, roundRect, easeOutBack, FONT_NUM, FONT_TITLE } from '../hud.js';
 import { Mixer, marimba, snip, clack, pop, fanfare, scaleFreq } from '../audio.js';
@@ -23,7 +23,7 @@ function h01(n) {
 export function createLineWar({ W, H, entities, theme, seed, texts = {}, brand = '' }) {
   const s = W / 720;
   const teams = entities.length;
-  const sim = simulateFit(teams, seed);
+  const sim = simulateDrama(teams, seed);
   const duration = sim.endT + OUTRO;
   const ev = sim.events;
   let cur = null;

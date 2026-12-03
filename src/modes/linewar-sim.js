@@ -243,3 +243,41 @@ export function simulate(teamCount, seed, opts = {}, every = 0.5) {
   }
   return { events, snaps, endT: st.endT, winner: st.winner, every, dt: DT };
 }
+
+// Drama score of a finished match, from its snapshots. Rewards lead changes, a winner
+// who was behind at some point (comeback), time spent neck and neck, and a length near 30s.
+export function dramaScore(res) {
+  const { snaps, endT, winner } = res;
+  if (endT < 15 || endT > 45) return -100 + Math.min(endT, 45 - Math.abs(endT - 30));
+  let leader = -1, changes = 0, close = 0, worst = 1, n = 0;
+  for (const s of snaps) {
+    if (s.t < 3) continue;
+    const alive = s.teams.filter((tm) => tm.alive && tm.count > 0);
+    if (alive.length < 2) continue;
+    const sorted = alive.map((tm) => tm.count).sort((a, b) => b - a);
+    const total = sorted.reduce((a, b) => a + b, 0);
+    // A lead change counts only when the new leader is clearly ahead, not on a flicker.
+    let top = 0;
+    s.teams.forEach((tm, i) => { if (tm.alive && tm.count > s.teams[top].count) top = i; });
+    if (leader < 0 || !s.teams[leader].alive) leader = top;
+    else if (top !== leader && s.teams[top].count > s.teams[leader].count * 1.2) { changes++; leader = top; }
+    if (sorted[1] >= sorted[0] * 0.75) close++;
+    const w = s.teams[winner];
+    if (w.alive) worst = Math.min(worst, (w.count / total) * alive.length);
+    n++;
+  }
+  const comeback = Math.max(0, 1 - worst); // 1 = winner nearly wiped out at some point
+  return Math.min(changes, 6) * 2 + comeback * 12 + (n ? close / n : 0) * 6 - Math.abs(endT - 30) * 0.15;
+}
+
+// Plays many seeds and keeps the most dramatic match. Same input, same pick.
+export function simulateDrama(teamCount, seed, opts = {}, tries = teamCount > 4 ? 10 : 16) {
+  let best = null, bestScore = -Infinity;
+  for (let k = 0; k < tries; k++) {
+    const res = simulate(teamCount, seed + k * 7919, opts);
+    const sc = dramaScore(res);
+    if (sc > bestScore) { best = res; bestScore = sc; }
+  }
+  best.drama = bestScore;
+  return best;
+}
