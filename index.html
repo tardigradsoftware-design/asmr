@@ -56,10 +56,9 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-of
     <p class="note">Ayar değiştirince video baştan hesaplanır. Ses için ▶'e bas.</p>
     <div class="row"><span>Meyve</span><div class="chips" id="arts"></div></div>
     <div class="row"><span>Tema</span><div class="chips" id="themes"></div></div>
-    <div class="row"><span>Videodaki dil</span><div class="chips" id="langs"></div></div>
     <label class="row"><span>Kesik sayısı: <b id="cutsVal"></b></span><input id="cuts" type="range" min="30" max="140" step="2"></label>
     <div class="row"><span>Kesim deseni</span><div class="chips"><button id="shuffle">Yeni desen</button><button id="sound" aria-pressed="true">Ses açık</button><button id="safe" aria-pressed="false">Shorts alanları</button></div></div>
-    <label class="row"><span>Kanal adı (videonun üstünde)</span><input id="brand" type="text" value="@RainbovASMR" maxlength="28"></label>
+    <label class="row"><span>Kanal adı (videonun üstünde)</span><input id="brand" type="text" value="@RainbowASMR001" maxlength="28"></label>
   </section>
 </main>
 <script type="importmap">
@@ -86,8 +85,9 @@ await Promise.all([document.fonts.load('800 62px "Baloo 2"', 'GUESSİŞĞ'), doc
 
 let saved = {};
 try { saved = JSON.parse(localStorage.getItem('pixelcut') || '{}'); } catch {}
-const cfg = Object.assign({ art: 'watermelon', theme: 'midnight', lang: 'en', cuts: 90, seed: 1, brand: '@RainbovASMR', sound: true, safe: false }, saved);
-if (cfg.brand === '@kanaladi') cfg.brand = '@RainbovASMR';
+const cfg = Object.assign({ art: 'watermelon', theme: 'midnight', lang: 'en', cuts: 90, seed: 1, brand: '@RainbowASMR001', sound: true, safe: false }, saved);
+if (cfg.brand === '@kanaladi' || cfg.brand === '@RainbovASMR') cfg.brand = '@RainbowASMR001';
+cfg.lang = 'en';
 
 let plan, track = null, buffer = null;
 let t = 0, playing = false, clock0 = 0, actx = null, src = null;
@@ -183,7 +183,6 @@ $('scrub').addEventListener('input', () => {
 
 chips('arts', Object.entries(ARTS).map(([k, a]) => [k, a.tr.charAt(0) + a.tr.slice(1).toLocaleLowerCase('tr')]), 'art');
 chips('themes', Object.entries(THEMES).map(([k, th]) => [k, th.label]), 'theme');
-chips('langs', [['en', 'İngilizce'], ['tr', 'Türkçe']], 'lang');
 
 $('cuts').value = String(cfg.cuts);
 $('cutsVal').textContent = String(cfg.cuts);
