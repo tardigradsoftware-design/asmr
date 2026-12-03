@@ -78,6 +78,11 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
     <div class="chips"><button id="sound" aria-pressed="true">Ses açık</button><button id="safe" aria-pressed="false">Shorts alanları</button></div>
     <label class="row"><span>Kanal adı</span><input id="brand" type="text" maxlength="28"></label>
 
+    <div class="row"><span>Video dosyası (1080×1920, 30 fps, sesli)</span>
+      <div class="chips"><button class="btn main" id="export">MP4 kaydet</button><button class="btn" id="cancel" hidden>İptal</button></div>
+      <p class="note" id="exportMsg" aria-live="polite"></p>
+      <video id="result" controls playsinline hidden style="width:100%;max-width:320px;border-radius:12px"></video>
+    </div>
     <div class="row"><span>YouTube başlığı ve açıklaması</span><textarea id="meta" readonly></textarea><div class="chips"><button class="btn" id="copy">Kopyala</button></div></div>
   </section>
 </main>
@@ -91,8 +96,8 @@ const showErr = (e) => { $('err').textContent = 'Hata: ' + (e && e.message || e)
 window.addEventListener('error', (e) => showErr(e.error || e.message));
 window.addEventListener('unhandledrejection', (e) => showErr(e.reason));
 
-const [{ MODES }, { ARTS }, hud, ent, { makeMeta }, { rng }] = await Promise.all([
-  import('./src/modes/index.js'), import('./src/art.js'), import('./src/hud.js'), import('./src/entities.js'), import('./src/meta.js'), import('./src/plan.js'),
+const [{ MODES }, { ARTS }, hud, ent, { makeMeta }, { rng }, { encodeMp4 }] = await Promise.all([
+  import('./src/modes/index.js'), import('./src/art.js'), import('./src/hud.js'), import('./src/entities.js'), import('./src/meta.js'), import('./src/plan.js'), import('./src/export.js'),
 ]);
 const { THEMES, drawSafeZones } = hud;
 
@@ -110,7 +115,15 @@ const cfg = Object.assign({}, DEFAULTS, saved);
 let game = null, entities = [], track = null, buffer = null;
 let t = 0, playing = false, clock0 = 0, actx = null, src = null;
 
-function save() { try { localStorage.setItem('rainbow-studio', JSON.stringify(cfg)); } catch {} }
+function save() {
+  try { localStorage.setItem('rainbow-studio', JSON.stringify(cfg)); } catch {}
+  if (typeof resetExport === 'function') resetExport();
+}
+function resetExport() {
+  const b = document.getElementById('export');
+  if (typeof lastFile !== 'undefined' && lastFile && lastFile.key === JSON.stringify(cfg)) return;
+  if (b && b.textContent !== 'MP4 kaydet' && !b.disabled) b.textContent = 'MP4 kaydet';
+}
 
 function shuffler(seed) {
   return (arr) => {
@@ -156,19 +169,23 @@ function paintAll() {
   showFor();
 }
 
+// Builds the current game at any size: the preview and the MP4 use the same settings.
+function makeGame(w, h) {
+  const m = MODES[cfg.mode];
+  const theme = THEMES[cfg.theme];
+  if (m.subjects === 'fruit') {
+    entities = [];
+    return m.create({ W: w, H: h, theme, seed: cfg.seed, art: cfg.art, cuts: cfg.cuts, brand: cfg.brand });
+  }
+  entities = ent.buildEntities(cfg.kind, cfg.count, { players: cfg.players, names: cfg.names }, shuffler(cfg.seed));
+  return m.create({ W: w, H: h, entities, theme, seed: cfg.seed, brand: cfg.brand, texts: { title: cfg.title || 'WHO WINS?', sub: `ROUND ${cfg.round}` } });
+}
+
 function rebuild() {
   save();
   stopAudio();
-  const m = MODES[cfg.mode];
-  const theme = THEMES[cfg.theme];
   try {
-    if (m.subjects === 'fruit') {
-      entities = [];
-      game = m.create({ W, H, theme, seed: cfg.seed, art: cfg.art, cuts: cfg.cuts, brand: cfg.brand });
-    } else {
-      entities = ent.buildEntities(cfg.kind, cfg.count, { players: cfg.players, names: cfg.names }, shuffler(cfg.seed));
-      game = m.create({ W, H, entities, theme, seed: cfg.seed, brand: cfg.brand, texts: { title: cfg.title || 'WHO WINS?', sub: `ROUND ${cfg.round}` } });
-    }
+    game = makeGame(W, H);
     $('err').textContent = '';
   } catch (e) { showErr(e); return; }
   const meta = makeMeta({ mode: cfg.mode, kind: cfg.kind, entities, round: cfg.round, seed: cfg.seed, info: game.info, brand: cfg.brand });
@@ -276,7 +293,58 @@ $('copy').addEventListener('click', async () => {
   setTimeout(() => { $('copy').textContent = 'Kopyala'; }, 2000);
 });
 
-window.__preview = { setTime(x) { t = x; draw(); }, get duration() { return game.duration; }, cfg, rebuild };
+let downloads = null;
+let cancelled = false;
+let lastFile = null;
+(async () => { try { downloads = await window.claude?.use?.('downloads'); } catch { downloads = null; } })();
+
+async function offerSave() {
+  if (!lastFile) return;
+  if (!downloads) { $('exportMsg').textContent = 'Bu görünümde dosya kaydedilemiyor. Sayfayı telefonda Chrome ile claude.ai üzerinden aç.'; return; }
+  try {
+    await downloads.save({ filename: lastFile.name, data: lastFile.blob });
+    $('exportMsg').textContent = 'Kaydedildi: ' + lastFile.name;
+  } catch (e) {
+    const code = e && e.code;
+    $('exportMsg').textContent = code === 'declined' ? 'Kaydetme iptal edildi. Tekrar denemek için MP4 kaydet\'e bas.'
+      : code === 'host_unavailable' ? 'Bu uygulama dosya kaydedemiyor. Sayfayı telefonda Chrome ile claude.ai üzerinden aç.'
+      : 'Kaydedilemedi: ' + (e && e.message || code);
+  }
+}
+
+$('export').addEventListener('click', async () => {
+  if (lastFile && lastFile.key === JSON.stringify(cfg)) { offerSave(); return; }
+  if (playing) $('play').click();
+  cancelled = false;
+  $('export').disabled = true; $('cancel').hidden = false; $('result').hidden = true;
+  const out = document.createElement('canvas');
+  out.width = 1080; out.height = 1920;
+  const started = performance.now();
+  try {
+    const g = makeGame(out.width, out.height);
+    const res = await encodeMp4({
+      game: g, canvas: out, fps: 30,
+      isCancelled: () => cancelled,
+      onProgress: (p) => { $('exportMsg').textContent = `Video hazırlanıyor: %${Math.round(p * 100)}`; },
+    });
+    const name = `rainbow-${cfg.mode}-${cfg.kind}-${cfg.seed}.mp4`;
+    lastFile = { blob: res.blob, name, key: JSON.stringify(cfg) };
+    const secs = ((performance.now() - started) / 1000).toFixed(0);
+    $('exportMsg').textContent = `Hazır (${(res.blob.size / 1048576).toFixed(1)} MB, ${secs} sn${res.hasAudio ? '' : ', sessiz: bu cihaz ses kodlayamadı'}).`;
+    $('result').src = URL.createObjectURL(res.blob);
+    $('result').hidden = false;
+    $('export').textContent = 'Dosyayı kaydet';
+    await offerSave();
+  } catch (e) {
+    $('exportMsg').textContent = 'Video yapılamadı: ' + (e && e.message || e);
+  } finally {
+    $('export').disabled = false; $('cancel').hidden = true;
+    rebuild();
+  }
+});
+$('cancel').addEventListener('click', () => { cancelled = true; });
+
+window.__preview = { setTime(x) { t = x; draw(); }, get duration() { return game.duration; }, cfg, rebuild, async exportBytes() { const out = document.createElement('canvas'); out.width = 1080; out.height = 1920; const r = await encodeMp4({ game: makeGame(1080, 1920), canvas: out }); rebuild(); return new Uint8Array(await r.blob.arrayBuffer()); } };
 paintAll();
 rebuild();
 }

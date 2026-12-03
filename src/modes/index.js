@@ -7,18 +7,22 @@ import { drawBackground, drawHUD } from '../hud.js';
 import { synthTrack } from '../sfx.js';
 import { createLineWar } from './linewar.js';
 
-let pixelEngine = null;
-let pixelCanvas = null;
+// One WebGL engine per output size (preview and export), reused across rebuilds:
+// browsers allow only a few WebGL contexts at once.
+const engines = new Map();
 
 function createPixelMode({ W, H, theme, seed, art, cuts, brand }) {
-  if (!pixelEngine || pixelCanvas.width !== W || pixelCanvas.height !== H) {
-    pixelCanvas = document.createElement('canvas');
-    pixelEngine = createPixelCut(pixelCanvas, { width: W, height: H, shadowSize: W > 600 ? 2048 : 1024 });
+  const key = `${W}x${H}`;
+  if (!engines.has(key)) {
+    const cv = document.createElement('canvas');
+    engines.set(key, { cv, engine: createPixelCut(cv, { width: W, height: H, shadowSize: W > 600 ? 2048 : 1024 }) });
   }
+  const { cv: pixelCanvas, engine: pixelEngine } = engines.get(key);
   const plan = pixelEngine.configure({ art, theme, cuts, seed });
   return {
     duration: plan.duration,
     draw(c, t) {
+      if (pixelEngine.plan !== plan) pixelEngine.configure({ art, theme, cuts, seed });
       const st = pixelEngine.render(t);
       drawBackground(c, W, H, theme);
       c.drawImage(pixelCanvas, 0, 0);
