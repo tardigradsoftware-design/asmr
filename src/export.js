@@ -22,7 +22,8 @@ async function pickAudio(sr) {
 
 // game: { duration, draw(ctx, t), audio(sr) }. canvas sets the output size.
 // onProgress(0..1). isCancelled() stops the run between frames.
-export async function encodeMp4({ game, canvas, fps = 30, onProgress = () => {}, isCancelled = () => false }) {
+// muxerLib: optional mp4-muxer module, for builds that carry it inside the page.
+export async function encodeMp4({ game, canvas, fps = 30, onProgress = () => {}, isCancelled = () => false, muxerLib = null }) {
   if (!('VideoEncoder' in window)) throw new Error('Bu tarayıcı video kaydedemiyor. Telefonda Chrome ile aç.');
   const W = canvas.width, H = canvas.height;
   const ctx = canvas.getContext('2d');
@@ -30,7 +31,7 @@ export async function encodeMp4({ game, canvas, fps = 30, onProgress = () => {},
   if (!vcfg) throw new Error('Bu cihaz H.264 video kodlayamıyor.');
   const sr = 48000;
   const audio = await pickAudio(sr);
-  const { Muxer, ArrayBufferTarget } = await import(MUXER_URL);
+  const { Muxer, ArrayBufferTarget } = muxerLib || await import(MUXER_URL);
   const target = new ArrayBufferTarget();
   const muxer = new Muxer({
     target,

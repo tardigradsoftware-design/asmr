@@ -25,7 +25,7 @@ export const LAB_OPTIONS = {
 };
 export const LAB_DEFAULTS = { machine: 'rams', arena: 'circle', ram: 'steel', ball: 'glossy', palette: 'rainbow', effect: 'sparks', sound: 'pop', bg: 'black', text: 'counter', size: '9', copies: 3, start: 1, speed: 380, mspeed: 1, burst: 2000, maxTime: 40 };
 
-const PALETTES = {
+export const PALETTES = {
   rainbow: ['#ff3b5c', '#ff8a1f', '#ffd60a', '#2ee66b', '#19d3ff', '#3b6bff', '#a64dff', '#ff4fd8'],
   pastel: ['#ffadad', '#ffd6a5', '#fdffb6', '#caffbf', '#9bf6ff', '#a0c4ff', '#bdb2ff', '#ffc6ff'],
   neon: ['#39ff14', '#ff073a', '#00f0ff', '#ffef00', '#ff00e6', '#7d00ff'],
