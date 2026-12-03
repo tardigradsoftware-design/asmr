@@ -42,10 +42,10 @@ const EXTRA = {
     desc: `Colored sand builds a picture from the bottom up. Write your guess in the comments before the reveal!\n\nNew sand picture every day on ${brand}.`,
     tags: ['#satisfying', '#sandart', '#guess', '#pixelart', '#asmr', '#shorts'],
   }),
-  zoom: ({ info, brand }) => ({
-    titles: ['Wait for the ending… 🤯', 'What is it part of? Keep zooming out…', 'From an eye to the whole galaxy', 'This zoom never ends…'],
-    desc: `Every picture is just one pixel of something bigger. Guess what comes next before it zooms out! Watch till the end…\n\nNew zoom every day on ${brand}.`,
-    tags: ['#infinitezoom', '#pixelart', '#satisfying', '#loop', '#asmr', '#shorts'],
+  zoom: ({ brand }) => ({
+    titles: ['This zoom never ends… 🤯', 'Where did the loop start?', 'Keep zooming in… it comes back', 'Count the layers 👀'],
+    desc: `Every picture hides another one inside. Keep zooming in… and you end up right where you started. Did you spot where the loop begins?\n\nNew loop every day on ${brand}.`,
+    tags: ['#infinitezoom', '#loop', '#satisfying', '#mindblown', '#asmr', '#shorts'],
   }),
   evolution: ({ info, brand }) => ({
     titles: ['AI learns to walk: Gen 1 vs Gen 100', `From flopping to ${info.answer} in 100 generations`, 'Watch evolution teach this creature to walk', 'Generation 1 can\'t walk. Generation 100…'],

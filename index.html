@@ -67,6 +67,18 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
     <label class="row" data-for="fruit"><span>Kesik sayısı: <b id="cutsVal"></b></span><input id="cuts" type="range" min="30" max="140" step="2"></label>
 
     <div data-for="lab" id="labBox" class="labbox"></div>
+    <div data-for="zoom" id="zoomBox"></div>
+    <div data-for="zoomimg" id="zimg">
+      <p class="note">Görselleri sırayla yükle. Her görselde bir sonrakinin açılacağı noktaya dokun. Sonuncunun noktası ilk görsele bağlanır, döngü kapanır.</p>
+      <label class="btn main" style="display:inline-block;cursor:pointer">Görsel ekle<input id="zfile" type="file" accept="image/*" multiple hidden></label>
+      <div class="chips" id="zthumbs" style="margin-top:8px"></div>
+      <div id="zedit" hidden style="margin-top:8px">
+        <canvas id="zcv" width="180" height="320" style="border-radius:10px;touch-action:none;cursor:crosshair;display:block"></canvas>
+        <label class="row"><span>Pencere boyu: <b id="zwv"></b>%</span><input id="zw" type="range" min="5" max="60" step="1"></label>
+        <label class="row"><span>Pencere şekli</span><select id="zshape"><option value="round">Yuvarlak köşe</option><option value="circle">Daire</option><option value="rect">Dikdörtgen</option></select></label>
+        <div class="chips"><button class="btn" id="zleft">◀ Öne al</button><button class="btn" id="zright">Arkaya al ▶</button><button class="btn" id="zdel">Sil</button></div>
+      </div>
+    </div>
     <label class="row" data-for="picture"><span>Resim</span><select id="pic"></select></label>
     <label class="row" data-for="song"><span>Şarkı</span><select id="song"></select></label>
     <div class="row" data-for="teams"><span>Yarışmacılar</span><div class="chips" id="kinds"></div></div>
@@ -100,8 +112,8 @@ const showErr = (e) => { $('err').textContent = 'Hata: ' + (e && e.message || e)
 window.addEventListener('error', (e) => showErr(e.error || e.message));
 window.addEventListener('unhandledrejection', (e) => showErr(e.reason));
 
-const [{ MODES }, { ARTS }, hud, ent, { makeMeta }, { rng }, { encodeMp4 }, pics, { SONGS }, labMod] = await Promise.all([
-  import('./src/modes/index.js'), import('./src/art.js'), import('./src/hud.js'), import('./src/entities.js'), import('./src/meta.js'), import('./src/plan.js'), import('./src/export.js'), import('./src/modes/pictures.js'), import('./src/modes/songs.js'), import('./src/modes/lab.js'),
+const [{ MODES }, { ARTS }, hud, ent, { makeMeta }, { rng }, { encodeMp4 }, pics, { SONGS }, labMod, zoomMod] = await Promise.all([
+  import('./src/modes/index.js'), import('./src/art.js'), import('./src/hud.js'), import('./src/entities.js'), import('./src/meta.js'), import('./src/plan.js'), import('./src/export.js'), import('./src/modes/pictures.js'), import('./src/modes/songs.js'), import('./src/modes/lab.js'), import('./src/modes/zoom.js'),
 ]);
 const { THEMES, drawSafeZones } = hud;
 
@@ -111,7 +123,7 @@ const W = view.width, H = view.height;
 await Promise.all([document.fonts.load('800 62px "Baloo 2"', 'GUESSİŞĞ'), document.fonts.load('800 40px Rubik', '0123')]);
 
 const KINDS = [['color', 'Renkler'], ['flag', 'Bayraklar'], ['player', 'Futbolcular'], ['name', 'İzleyici isimleri']];
-const DEFAULTS = { mode: 'linewar', art: 'watermelon', theme: 'midnight', cuts: 90, seed: 1, kind: 'color', count: 4, round: 1, title: '', players: ent.PLAYERS_DEFAULT, names: ent.NAMES_DEFAULT, brand: '@RainbowASMR001', sound: true, safe: false, pic: 'random', song: 'random', lab: {} };
+const DEFAULTS = { mode: 'linewar', art: 'watermelon', theme: 'midnight', cuts: 90, seed: 1, kind: 'color', count: 4, round: 1, title: '', players: ent.PLAYERS_DEFAULT, names: ent.NAMES_DEFAULT, brand: '@RainbowASMR001', sound: true, safe: false, pic: 'random', song: 'random', lab: {}, zoom: {} };
 let saved = {};
 try { saved = JSON.parse(localStorage.getItem('rainbow-studio') || '{}'); } catch {}
 const cfg = Object.assign({}, DEFAULTS, saved);
@@ -156,7 +168,7 @@ function showFor() {
   const m = MODES[cfg.mode];
   document.querySelectorAll('[data-for]').forEach((el) => {
     const f = el.dataset.for;
-    el.hidden = !(f === m.subjects || (f === 'song' && m.song) || (f === 'players' && m.subjects === 'teams' && cfg.kind === 'player') || (f === 'names' && m.subjects === 'teams' && cfg.kind === 'name'));
+    el.hidden = !(f === m.subjects || (f === 'song' && m.song) || (f === 'players' && m.subjects === 'teams' && cfg.kind === 'player') || (f === 'names' && ((m.subjects === 'teams' && cfg.kind === 'name') || (m.subjects === 'zoom' && zoomGet('text') === 'names'))) || (f === 'zoomimg' && m.subjects === 'zoom' && zoomGet('chain') === 'custom'));
   });
 }
 
@@ -182,6 +194,106 @@ const labSet = (k, v) => { cfg.lab = Object.assign({}, cfg.lab, { [k]: v }); };
     inp.addEventListener('change', () => { labSet(k, Number(inp.value)); rebuild(); });
   }
 }
+// Endless Zoom settings, same pattern as the lab.
+const ZOOMSEL = [['chain', 'Döngü'], ['style', 'Geçiş'], ['move', 'Hareket'], ['pace', 'Tempo'], ['sound', 'Ses'], ['text', 'Yazı']];
+const zoomGet = (k) => (cfg.zoom && cfg.zoom[k] != null ? cfg.zoom[k] : zoomMod.ZOOM_DEFAULTS[k]);
+const zoomSet = (k, v) => { cfg.zoom = Object.assign({}, cfg.zoom, { [k]: v }); };
+{
+  const box = $('zoomBox');
+  for (const [k, label] of ZOOMSEL) {
+    const l = document.createElement('label'); l.className = 'row';
+    l.innerHTML = `<span>${label}</span><select id="zoom_${k}">${zoomMod.ZOOM_OPTIONS[k].map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select>`;
+    box.appendChild(l);
+    l.querySelector('select').addEventListener('change', (e) => { zoomSet(k, e.target.value); showFor(); rebuild(); });
+  }
+  for (const [k, label, mn, mx, st] of zoomMod.ZOOM_RANGES) {
+    const l = document.createElement('label'); l.className = 'row';
+    l.innerHTML = `<span>${label}: <b id="zoomv_${k}"></b></span><input id="zoom_${k}" type="range" min="${mn}" max="${mx}" step="${st}">`;
+    box.appendChild(l);
+    const inp = l.querySelector('input');
+    inp.addEventListener('input', () => { $('zoomv_' + k).textContent = inp.value; });
+    inp.addEventListener('change', () => { zoomSet(k, Number(inp.value)); rebuild(); });
+  }
+}
+function paintZoom() {
+  for (const [k] of ZOOMSEL) $('zoom_' + k).value = String(zoomGet(k));
+  for (const [k] of zoomMod.ZOOM_RANGES) { $('zoom_' + k).value = String(zoomGet(k)); $('zoomv_' + k).textContent = String(zoomGet(k)); }
+  paintZoomImgs();
+}
+
+// The user's own pictures for the zoom: stored in the browser as 720x1280 JPEGs.
+const ZKEY = 'rainbow-zoom-imgs';
+let zoomImgs = [], zsel = -1;
+function zsave() {
+  try { localStorage.setItem(ZKEY, JSON.stringify(zoomImgs.map(({ src, x, y, w, shape }) => ({ src, x, y, w, shape })))); $('err').textContent = ''; }
+  catch { $('err').textContent = 'Tarayıcı hafızası doldu: bazı görseller sayfa yenilenince kaybolabilir.'; }
+}
+function imgToCanvas(img) {
+  const cv = document.createElement('canvas'); cv.width = 720; cv.height = 1280;
+  const c = cv.getContext('2d'), k = Math.max(720 / img.width, 1280 / img.height), w = img.width * k, h = img.height * k;
+  c.drawImage(img, (720 - w) / 2, (1280 - h) / 2, w, h);
+  return cv;
+}
+const loadImg = (src) => new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = src; });
+async function zload() {
+  let list = [];
+  try { list = JSON.parse(localStorage.getItem(ZKEY) || '[]'); } catch {}
+  for (const it of list) { try { const im = await loadImg(it.src); zoomImgs.push({ ...it, cv: imgToCanvas(im) }); } catch {} }
+}
+await zload();
+if (zoomImgs.length) zsel = 0;
+$('zfile').addEventListener('change', async (e) => {
+  for (const file of e.target.files) {
+    try {
+      const url = URL.createObjectURL(file), im = await loadImg(url); URL.revokeObjectURL(url);
+      const cv = imgToCanvas(im);
+      zoomImgs.push({ cv, src: cv.toDataURL('image/jpeg', 0.82), x: 0.5, y: 0.5, w: 0.2, shape: 'round' });
+    } catch { showErr('Görsel açılamadı: ' + file.name); }
+  }
+  e.target.value = '';
+  zsel = zoomImgs.length - 1;
+  zsave(); paintZoomImgs(); rebuild();
+});
+function paintZoomImgs() {
+  const box = $('zthumbs'); box.innerHTML = '';
+  zoomImgs.forEach((im, i) => {
+    const b = document.createElement('button'); b.setAttribute('aria-pressed', String(i === zsel)); b.style.padding = '2px';
+    const t = document.createElement('canvas'); t.width = 45; t.height = 80; t.getContext('2d').drawImage(im.cv, 0, 0, 45, 80); t.style.display = 'block'; t.style.borderRadius = '6px';
+    b.appendChild(t); b.title = 'Görsel ' + (i + 1);
+    b.addEventListener('click', () => { zsel = i; paintZoomImgs(); });
+    box.appendChild(b);
+  });
+  const ed = zoomImgs[zsel];
+  $('zedit').hidden = !ed;
+  if (!ed) return;
+  $('zw').value = String(Math.round(ed.w * 100)); $('zwv').textContent = String(Math.round(ed.w * 100)); $('zshape').value = ed.shape;
+  const c = $('zcv').getContext('2d');
+  c.drawImage(ed.cv, 0, 0, 180, 320);
+  const rw = ed.w * 180, rh = ed.w * 320, x = ed.x * 180 - rw / 2, y = ed.y * 320 - rh / 2;
+  c.fillStyle = 'rgba(0,0,0,0.45)'; c.fillRect(0, 0, 180, 320);
+  const nx = zoomImgs[(zsel + 1) % zoomImgs.length].cv;
+  c.save(); c.beginPath(); if (ed.shape === 'circle') c.arc(x + rw / 2, y + rh / 2, rw / 2, 0, 7); else c.roundRect(x, y, rw, rh, ed.shape === 'round' ? rw * 0.3 : 0); c.clip();
+  c.drawImage(ed.cv, 0, 0, 180, 320); c.drawImage(nx, x, y, rw, rh); c.restore();
+  c.strokeStyle = '#ffd60a'; c.lineWidth = 2; c.stroke();
+}
+function zpick(e) {
+  const ed = zoomImgs[zsel]; if (!ed) return;
+  const r = $('zcv').getBoundingClientRect();
+  ed.x = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)); ed.y = Math.min(1, Math.max(0, (e.clientY - r.top) / r.height));
+  paintZoomImgs();
+}
+let zdown = false;
+$('zcv').addEventListener('pointerdown', (e) => { zdown = true; zpick(e); });
+$('zcv').addEventListener('pointermove', (e) => { if (zdown) zpick(e); });
+window.addEventListener('pointerup', () => { if (zdown) { zdown = false; zsave(); rebuild(); } });
+$('zw').addEventListener('input', () => { const ed = zoomImgs[zsel]; if (!ed) return; ed.w = Number($('zw').value) / 100; paintZoomImgs(); });
+$('zw').addEventListener('change', () => { zsave(); rebuild(); });
+$('zshape').addEventListener('change', () => { const ed = zoomImgs[zsel]; if (!ed) return; ed.shape = $('zshape').value; zsave(); paintZoomImgs(); rebuild(); });
+const zmove = (d) => { const j = zsel + d; if (zsel < 0 || j < 0 || j >= zoomImgs.length) return; [zoomImgs[zsel], zoomImgs[j]] = [zoomImgs[j], zoomImgs[zsel]]; zsel = j; zsave(); paintZoomImgs(); rebuild(); };
+$('zleft').addEventListener('click', () => zmove(-1));
+$('zright').addEventListener('click', () => zmove(1));
+$('zdel').addEventListener('click', () => { if (zsel < 0) return; zoomImgs.splice(zsel, 1); zsel = Math.min(zsel, zoomImgs.length - 1); zsave(); paintZoomImgs(); rebuild(); });
+
 function paintLab() {
   for (const [k] of LABSEL) $('lab_' + k).value = String(labGet(k));
   for (const [k] of LABRANGE) { $('lab_' + k).value = String(labGet(k)); $('labv_' + k).textContent = String(labGet(k)); }
@@ -205,6 +317,7 @@ function paintAll() {
   opts('pic', [['random', 'Rastgele']].concat(pics.pictureIds().map((p) => [p, (p.startsWith('flag') ? 'Bayrak: ' : 'Meyve: ') + pics.pictureInfo(p).label])), cfg.pic);
   opts('song', [['random', 'Rastgele']].concat(Object.entries(SONGS).map(([k, v]) => [k, v.name])), cfg.song);
   paintLab();
+  paintZoom();
   showFor();
 }
 
@@ -214,7 +327,7 @@ function makeGame(w, h) {
   const theme = THEMES[cfg.theme];
   if (m.subjects !== 'teams') {
     entities = [];
-    return m.create({ W: w, H: h, theme, seed: cfg.seed, art: cfg.art, cuts: cfg.cuts, pic: cfg.pic, lab: cfg.lab, brand: cfg.brand, texts: { title: cfg.title || undefined } });
+    return m.create({ W: w, H: h, theme, seed: cfg.seed, art: cfg.art, cuts: cfg.cuts, pic: cfg.pic, lab: cfg.lab, zoom: cfg.zoom, images: zoomImgs, names: cfg.names, brand: cfg.brand, texts: { title: cfg.title || undefined } });
   }
   entities = ent.buildEntities(cfg.kind, cfg.count, { players: cfg.players, names: cfg.names }, shuffler(cfg.seed));
   return m.create({ W: w, H: h, entities, theme, seed: cfg.seed, brand: cfg.brand, song: cfg.song === 'random' ? null : cfg.song, texts: { title: cfg.title || undefined, sub: `ROUND ${cfg.round}` } });
@@ -323,6 +436,11 @@ $('random').addEventListener('click', () => {
     for (const [k] of LABSEL) { const list = labMod.LAB_OPTIONS[k].filter(([v]) => v !== 'none' || k === 'text'); lab[k] = list[Math.floor(r() * list.length)][0]; }
     lab.copies = 2 + Math.floor(r() * 3);
     cfg.lab = lab;
+  }
+  if (cfg.mode === 'zoom') {
+    const z = Object.assign({}, cfg.zoom);
+    for (const [k] of ZOOMSEL) { const list = zoomMod.ZOOM_OPTIONS[k].filter(([v]) => v !== 'custom' && v !== 'none' && v !== 'names'); z[k] = list[Math.floor(r() * list.length)][0]; }
+    cfg.zoom = z;
   }
   paintAll();
   rebuild();

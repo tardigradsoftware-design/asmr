@@ -52,6 +52,6 @@ export const MODES = {
   sort: { label: 'Renk Sıralama', subjects: 'teams', min: 3, max: 8, create: createSort },
   merge: { label: 'Gökkuşağı Birleştirme', subjects: 'none', create: createMerge },
   sand: { label: 'Kum Resmi', subjects: 'picture', create: createSand },
-  zoom: { label: 'Sonsuz Zoom', subjects: 'none', create: createZoom },
+  zoom: { label: 'Sonsuz Zoom', subjects: 'zoom', create: createZoom },
   evolution: { label: 'Evrim', subjects: 'none', create: createEvolution },
 };
