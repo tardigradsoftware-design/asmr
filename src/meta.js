@@ -7,10 +7,10 @@ const KIND_WORD = { color: 'color', flag: 'country', player: 'player', name: 'na
 
 const vs = (names) => names.join(' vs ');
 const EXTRA = {
-  press: ({ word, names, round, brand }) => ({
-    titles: [`Which ${word} survives the hydraulic press? Round ${round}`, `${vs(names)} | Press Survival #${round}`, `Last ${word} standing wins! Press #${round}`, `Can ${names[0] || 'it'} dodge the press?`],
-    desc: `Presses slam down at random. Watch the warning stripes. Get caught and you're crushed. Last one standing wins.\n\nPick your winner before the end!\n\nNew round every day on ${brand}.`,
-    tags: ['#satisfying', '#hydraulicpress', '#simulation', '#whowins', '#asmr', '#shorts'],
+  press: ({ brand }) => ({
+    titles: ['Every crushed ball splits into 3… how many fit?', 'From 1 ball to 10,000 in 30 seconds', 'Can the glass hold them all? 🤯', 'This press never stops splitting balls'],
+    desc: `Every ball the press crushes bursts into 3 smaller balls. 1, 3, 9… until the glass is full. Guess the final number before the end!\n\nNew video every day on ${brand}.`,
+    tags: ['#satisfying', '#hydraulicpress', '#simulation', '#oddlysatisfying', '#asmr', '#shorts'],
   }),
   escape: ({ word, names, info, brand }) => ({
     titles: [`Every bounce = +1 ball. Which ${word} escapes first?`, `${vs(names)} | Ball Escape Race`, `Can 100 balls escape the spinning ring?`, `This ring keeps multiplying balls…`],

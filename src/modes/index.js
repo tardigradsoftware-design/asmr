@@ -6,7 +6,7 @@ import { ARTS } from '../art.js';
 import { drawBackground, drawHUD } from '../hud.js';
 import { synthTrack } from '../sfx.js';
 import { createLineWar } from './linewar.js';
-import { createPress } from './press.js';
+import { createCrush } from './crush.js';
 import { createMerge } from './merge.js';
 import { createMelody } from './melody.js';
 import { createEscape } from './escape.js';
@@ -44,7 +44,7 @@ function createPixelMode({ W, H, theme, seed, art, cuts, brand }) {
 export const MODES = {
   pixelcut: { label: 'Piksel Kesim', subjects: 'fruit', create: createPixelMode },
   linewar: { label: 'Çizgi Savaşı', subjects: 'teams', min: 2, max: 8, create: createLineWar },
-  press: { label: 'Pres', subjects: 'teams', min: 2, max: 8, create: createPress },
+  press: { label: 'Pres (1 → 3 bölünme)', subjects: 'none', create: createCrush },
   escape: { label: 'Kaçış', subjects: 'teams', min: 1, max: 4, create: createEscape },
   melody: { label: 'Melodi Halkaları', subjects: 'teams', min: 1, max: 4, song: true, create: createMelody },
   sort: { label: 'Renk Sıralama', subjects: 'teams', min: 3, max: 8, create: createSort },
