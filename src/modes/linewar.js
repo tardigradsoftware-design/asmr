@@ -1,6 +1,6 @@
 // Line War: drawing, timing and sound around the rules in linewar-sim.js.
 
-import { simulate, cloneState, step, ARENA, SLOTS, slotAngle } from './linewar-sim.js';
+import { simulateFit, cloneState, step, ARENA, SLOTS, slotAngle } from './linewar-sim.js';
 import { drawBadge } from '../entities.js';
 import { drawBackground, sticker, roundRect, easeOutBack, FONT_NUM, FONT_TITLE } from '../hud.js';
 import { Mixer, marimba, snip, clack, pop, fanfare, scaleFreq } from '../audio.js';
@@ -23,7 +23,7 @@ function h01(n) {
 export function createLineWar({ W, H, entities, theme, seed, texts = {}, brand = '' }) {
   const s = W / 720;
   const teams = entities.length;
-  const sim = simulate(teams, seed);
+  const sim = simulateFit(teams, seed);
   const duration = sim.endT + OUTRO;
   const ev = sim.events;
   let cur = null;
@@ -47,8 +47,8 @@ export function createLineWar({ W, H, entities, theme, seed, texts = {}, brand =
     const wx = new Float32Array(SLOTS), wy = new Float32Array(SLOTS);
     for (let k = 0; k < SLOTS; k++) { wx[k] = P(cx + Math.cos(slotAngle(k)) * R); wy[k] = P(cy + Math.sin(slotAngle(k)) * R); }
     c.save();
-    c.lineWidth = Math.max(1, P(1.15));
-    c.globalAlpha = 0.9;
+    c.lineWidth = Math.max(1.2, P(1.7));
+    c.globalAlpha = 1;
     st.teams.forEach((tm, i) => {
       if (!tm.alive || !tm.count) return;
       c.strokeStyle = entities[i].color;

@@ -3,11 +3,11 @@
 // the wall to the ball of the team that owns it, so every line stands apart from the next.
 // A wall hit claims a fan of slots around the hit point (taking any enemy slots there).
 // Lines never cross: when two teams' lines meet, the one being swept into is cut.
-// A team with no lines left after the opening grace period is out. Last team standing wins.
+// A team with no lines left is out (after a 3 second opening). Last team standing wins.
 // Deterministic: same seed, same match. State can be copied for fast seeking.
 
 export const ARENA = { cx: 360, cy: 610, R: 300 };
-export const SLOTS = 480;
+export const SLOTS = 160;
 const DT = 1 / 60;
 const TAU = Math.PI * 2;
 
@@ -24,7 +24,7 @@ const slotOf = (a) => ((Math.floor(((a % TAU) + TAU) % TAU / TAU * SLOTS)) % SLO
 export function initState(teamCount, seed, opts = {}) {
   const st = {
     t: 0, rs: (seed * 2654435761) | 0, done: false, winner: -1, endT: 0,
-    speed: opts.speed || 330, grace: opts.grace ?? 10, fan: opts.fan || 26, r: opts.radius || 20,
+    speed: opts.speed || 290, grace: opts.grace ?? 3, fan: opts.fan || 14, r: opts.radius || 20,
     owner: new Int8Array(SLOTS).fill(-1), teams: [],
   };
   const { cx, cy, R } = ARENA;
@@ -33,7 +33,7 @@ export function initState(teamCount, seed, opts = {}) {
     const dir = rand(st) * TAU;
     st.teams.push({ x: cx + Math.cos(a) * R * 0.45, y: cy + Math.sin(a) * R * 0.45, vx: Math.cos(dir), vy: Math.sin(dir), alive: true, count: 0, cuts: 0, outT: 0 });
     // Opening fan toward the nearest wall, so nobody starts with nothing to lose.
-    claim(st, i, slotOf(a), opts.start || 34, null);
+    claim(st, i, slotOf(a), opts.start || 30, null);
   }
   return st;
 }
@@ -126,7 +126,7 @@ export function step(st, events) {
       const m = Math.hypot(vx, vy);
       a.vx = vx / m; a.vy = vy / m;
       if (a.vx * nx + a.vy * ny > -0.15) { a.vx -= nx * 0.6; a.vy -= ny * 0.6; const k = Math.hypot(a.vx, a.vy); a.vx /= k; a.vy /= k; }
-      const n = Math.round(st.fan * (1 - Math.min(0.6, st.t / 120)) + rand(st) * 20);
+      const n = Math.round(st.fan * (1 - Math.min(0.6, st.t / 120)) + rand(st) * 8);
       const added = claim(st, i, slotOf(Math.atan2(ny, nx)), n, events);
       events.push({ t: st.t, type: 'hit', team: i, n: added, x: a.x, y: a.y });
     }
@@ -217,6 +217,18 @@ export function step(st, events) {
     st.endT = st.t;
     events.push({ t: st.t, type: 'win', team: w, x: teams[w].x, y: teams[w].y });
   }
+}
+
+// Tries seeds from `seed` on until a match lasts between min and max seconds,
+// so every video has a watchable length. Same input, same pick.
+export function simulateFit(teamCount, seed, opts = {}, min = 15, max = 45) {
+  let best = null;
+  for (let k = 0; k < 16; k++) {
+    const res = simulate(teamCount, seed + k * 7919, opts);
+    if (res.endT >= min && res.endT <= max) return res;
+    if (!best || Math.abs(res.endT - 28) < Math.abs(best.endT - 28)) best = res;
+  }
+  return best;
 }
 
 // Runs a whole match. Keeps a snapshot every `every` seconds for seeking.

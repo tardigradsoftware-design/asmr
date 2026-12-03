@@ -228,8 +228,9 @@ export function drawBadge(c, e, x, y, r, font = 'sans-serif') {
     c.fillText(txt, x, y + r * 0.04);
     c.textBaseline = 'alphabetic';
   }
-  c.lineWidth = Math.max(1.5, r * 0.12);
-  c.strokeStyle = '#ffffff';
+  // The ring carries the team colour, so badge and lines read as one team.
+  c.lineWidth = Math.max(1.5, r * (e.kind === 'color' ? 0.12 : 0.16));
+  c.strokeStyle = e.kind === 'color' ? '#ffffff' : e.color;
   c.beginPath();
   c.arc(x, y, r, 0, Math.PI * 2);
   c.stroke();
