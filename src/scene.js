@@ -182,11 +182,11 @@ export function createPixelCut(canvas, { width, height, shadowSize = 2048 }) {
 
     placeBlade(t, k);
 
-    const rv = smooth((t - plan.revealT) / 0.6);
-    revealMat.opacity = rv;
-    revealPlane.visible = rv > 0;
+    // The picture stays pixelated to the end: the answer is shown as text only.
+    revealMat.opacity = 0;
+    revealPlane.visible = false;
 
-    const dist = lerp(4.75, 4.4, smooth(t / plan.duration)) - 0.15 * rv;
+    const dist = lerp(4.75, 4.4, smooth(t / plan.duration)) - 0.15 * smooth((t - plan.revealT) / 0.6);
     const el = 0.98;
     camera.position.set(0, Math.sin(el) * dist, Math.cos(el) * dist);
     camera.lookAt(0, -0.02, 0.1);

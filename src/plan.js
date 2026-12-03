@@ -11,43 +11,30 @@ export function rng(seed) {
   };
 }
 
-function widestGap(arr) {
-  let best = { a: 0, size: -1 };
-  for (let i = 0; i < arr.length - 1; i++) {
-    const size = arr[i + 1] - arr[i];
-    if (size > best.size + 1e-9) best = { a: arr[i], size };
-  }
-  return best;
-}
-
 // cuts: number of cuts. seed: changes the sound variation only; cut positions are fixed.
 // intro: seconds before the first cut. first/last: seconds between cuts at start and end.
 // accel: share of the cuts over which the pace speeds up. hold: seconds the reveal stays on screen.
 export function planCuts({ cuts = 90, seed = 1, intro = 1.2, first = 0.62, last = 0.1, accel = 0.72, hold = 3.6 } = {}) {
-  const r = rng(seed);
   const xs = [0, 1];
   const zs = [0, 1];
   const list = [];
   let t = intro;
-  let lastAxis = 'z'; // the first cut goes across, like the reference
+  // Passes: one direction at a time. A pass cuts every piece along that direction in
+  // half, left to right (or top to bottom). Then the next pass turns 90 degrees.
+  let axis = 'z'; // the first cut goes across, like the reference
+  let queue = [];
   for (let i = 0; i < cuts; i++) {
-    const gx = widestGap(xs);
-    const gz = widestGap(zs);
-    // Finish a whole pass in one direction before turning: keep the current axis while
-    // its pieces are still as big as the other axis's.
-    const cur = lastAxis === 'x' ? gx : gz, other = lastAxis === 'x' ? gz : gx;
-    const axis = cur.size >= other.size - 1e-6 ? lastAxis : lastAxis === 'x' ? 'z' : 'x';
-    const g = axis === 'x' ? gx : gz;
-    const arr = axis === 'x' ? xs : zs;
-    // Always exactly in the middle of the widest piece, taken in order (left to right,
-    // then top to bottom), so the grid stays regular: 1 -> 2 -> 4 -> 8 pieces per side.
-    const pos = g.a + g.size * 0.5;
-    arr.push(pos);
-    arr.sort((a, b) => a - b);
-    list.push({ axis, pos, t });
+    if (!queue.length) {
+      const arr = axis === 'x' ? xs : zs;
+      for (let k = 0; k < arr.length - 1; k++) queue.push(arr[k] + (arr[k + 1] - arr[k]) / 2);
+      queue = queue.map((pos) => ({ axis, pos }));
+    }
+    const { axis: ax, pos } = queue.shift();
+    (ax === 'x' ? xs : zs).push(pos);
+    list.push({ axis: ax, pos, t });
     const p = Math.min(1, i / Math.max(1, cuts * accel));
     t += first * Math.pow(last / first, p);
-    lastAxis = axis;
+    if (!queue.length) { xs.sort((a, b) => a - b); zs.sort((a, b) => a - b); axis = axis === 'x' ? 'z' : 'x'; }
   }
   const lastT = list.length ? list[list.length - 1].t : intro;
   const revealT = lastT + 0.7;
