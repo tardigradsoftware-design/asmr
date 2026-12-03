@@ -20,7 +20,7 @@ function widestGap(arr) {
   return best;
 }
 
-// cuts: number of cuts. seed: changes cut positions and sound variation.
+// cuts: number of cuts. seed: changes the sound variation only; cut positions are fixed.
 // intro: seconds before the first cut. first/last: seconds between cuts at start and end.
 // accel: share of the cuts over which the pace speeds up. hold: seconds the reveal stays on screen.
 export function planCuts({ cuts = 90, seed = 1, intro = 1.2, first = 0.62, last = 0.1, accel = 0.72, hold = 3.6 } = {}) {
@@ -29,16 +29,19 @@ export function planCuts({ cuts = 90, seed = 1, intro = 1.2, first = 0.62, last 
   const zs = [0, 1];
   const list = [];
   let t = intro;
-  let lastAxis = 'z';
+  let lastAxis = 'z'; // the first cut goes across, like the reference
   for (let i = 0; i < cuts; i++) {
     const gx = widestGap(xs);
     const gz = widestGap(zs);
-    let axis;
-    if (Math.abs(gx.size - gz.size) < 1e-6) axis = lastAxis === 'x' ? 'z' : 'x';
-    else axis = gx.size > gz.size ? 'x' : 'z';
+    // Finish a whole pass in one direction before turning: keep the current axis while
+    // its pieces are still as big as the other axis's.
+    const cur = lastAxis === 'x' ? gx : gz, other = lastAxis === 'x' ? gz : gx;
+    const axis = cur.size >= other.size - 1e-6 ? lastAxis : lastAxis === 'x' ? 'z' : 'x';
     const g = axis === 'x' ? gx : gz;
     const arr = axis === 'x' ? xs : zs;
-    const pos = g.a + g.size * (0.5 + (r() - 0.5) * 0.24);
+    // Always exactly in the middle of the widest piece, taken in order (left to right,
+    // then top to bottom), so the grid stays regular: 1 -> 2 -> 4 -> 8 pieces per side.
+    const pos = g.a + g.size * 0.5;
     arr.push(pos);
     arr.sort((a, b) => a - b);
     list.push({ axis, pos, t });
