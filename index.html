@@ -38,6 +38,7 @@ h1{font-size:20px;margin:4px 0 0;font-weight:800}
 input[type=range]{width:100%;accent-color:var(--acc);height:44px}
 input[type=text],input[type=number],textarea{min-height:44px;font:inherit;font-size:16px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);width:100%}
 textarea{min-height:120px;resize:vertical}
+select{min-height:44px;font:inherit;font-size:16px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);width:100%}
 button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 .note{font-size:14px;color:var(--mute);margin:0}
 #err{color:#e0453a;font-size:14px;white-space:pre-wrap;margin:0}
@@ -65,13 +66,15 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
     <div class="row" data-for="fruit"><span>Meyve</span><div class="chips" id="arts"></div></div>
     <label class="row" data-for="fruit"><span>Kesik sayısı: <b id="cutsVal"></b></span><input id="cuts" type="range" min="30" max="140" step="2"></label>
 
+    <label class="row" data-for="picture"><span>Resim</span><select id="pic"></select></label>
+    <label class="row" data-for="song"><span>Şarkı</span><select id="song"></select></label>
     <div class="row" data-for="teams"><span>Yarışmacılar</span><div class="chips" id="kinds"></div></div>
     <label class="row" data-for="teams"><span>Takım sayısı: <b id="countVal"></b></span><input id="count" type="range" min="2" max="8" step="1"></label>
     <label class="row" data-for="players"><span>Futbolcular (bir satıra: isim, numara, ülke kodu)</span><textarea id="players" spellcheck="false"></textarea></label>
     <label class="row" data-for="names"><span>İzleyici isimleri (bir satıra bir isim, yorumlardan)</span><textarea id="names" spellcheck="false"></textarea></label>
-    <div class="two" data-for="teams">
+    <div class="two">
       <label class="row"><span>Tur numarası</span><input id="round" type="number" min="1" max="999"></label>
-      <label class="row"><span>Başlık</span><input id="title" type="text" maxlength="22"></label>
+      <label class="row"><span>Başlık</span><input id="title" type="text" maxlength="22" placeholder="Otomatik"></label>
     </div>
 
     <div class="row"><span>Tema</span><div class="chips" id="themes"></div></div>
@@ -96,8 +99,8 @@ const showErr = (e) => { $('err').textContent = 'Hata: ' + (e && e.message || e)
 window.addEventListener('error', (e) => showErr(e.error || e.message));
 window.addEventListener('unhandledrejection', (e) => showErr(e.reason));
 
-const [{ MODES }, { ARTS }, hud, ent, { makeMeta }, { rng }, { encodeMp4 }] = await Promise.all([
-  import('./src/modes/index.js'), import('./src/art.js'), import('./src/hud.js'), import('./src/entities.js'), import('./src/meta.js'), import('./src/plan.js'), import('./src/export.js'),
+const [{ MODES }, { ARTS }, hud, ent, { makeMeta }, { rng }, { encodeMp4 }, pics, { SONGS }] = await Promise.all([
+  import('./src/modes/index.js'), import('./src/art.js'), import('./src/hud.js'), import('./src/entities.js'), import('./src/meta.js'), import('./src/plan.js'), import('./src/export.js'), import('./src/modes/pictures.js'), import('./src/modes/songs.js'),
 ]);
 const { THEMES, drawSafeZones } = hud;
 
@@ -107,10 +110,12 @@ const W = view.width, H = view.height;
 await Promise.all([document.fonts.load('800 62px "Baloo 2"', 'GUESSİŞĞ'), document.fonts.load('800 40px Rubik', '0123')]);
 
 const KINDS = [['color', 'Renkler'], ['flag', 'Bayraklar'], ['player', 'Futbolcular'], ['name', 'İzleyici isimleri']];
-const DEFAULTS = { mode: 'linewar', art: 'watermelon', theme: 'midnight', cuts: 90, seed: 1, kind: 'color', count: 4, round: 1, title: 'WHO WINS?', players: ent.PLAYERS_DEFAULT, names: ent.NAMES_DEFAULT, brand: '@RainbowASMR001', sound: true, safe: false };
+const DEFAULTS = { mode: 'linewar', art: 'watermelon', theme: 'midnight', cuts: 90, seed: 1, kind: 'color', count: 4, round: 1, title: '', players: ent.PLAYERS_DEFAULT, names: ent.NAMES_DEFAULT, brand: '@RainbowASMR001', sound: true, safe: false, pic: 'random', song: 'random' };
 let saved = {};
 try { saved = JSON.parse(localStorage.getItem('rainbow-studio') || '{}'); } catch {}
 const cfg = Object.assign({}, DEFAULTS, saved);
+if (cfg.title === 'WHO WINS?') cfg.title = '';
+if (MODES[cfg.mode] && MODES[cfg.mode].soon) cfg.mode = 'linewar';
 
 let game = null, entities = [], track = null, buffer = null;
 let t = 0, playing = false, clock0 = 0, actx = null, src = null;
@@ -150,7 +155,7 @@ function showFor() {
   const m = MODES[cfg.mode];
   document.querySelectorAll('[data-for]').forEach((el) => {
     const f = el.dataset.for;
-    el.hidden = !(f === m.subjects || (f === 'players' && m.subjects === 'teams' && cfg.kind === 'player') || (f === 'names' && m.subjects === 'teams' && cfg.kind === 'name'));
+    el.hidden = !(f === m.subjects || (f === 'song' && m.song) || (f === 'players' && m.subjects === 'teams' && cfg.kind === 'player') || (f === 'names' && m.subjects === 'teams' && cfg.kind === 'name'));
   });
 }
 
@@ -160,12 +165,17 @@ function paintAll() {
   chips('kinds', KINDS, 'kind');
   chips('themes', Object.entries(THEMES).map(([k, th]) => [k, th.label]), 'theme');
   $('cuts').value = String(cfg.cuts); $('cutsVal').textContent = String(cfg.cuts);
+  const mm = MODES[cfg.mode];
+  if (mm.subjects === 'teams') { $('count').min = String(mm.min || 2); $('count').max = String(mm.max || 8); cfg.count = Math.max(mm.min || 2, Math.min(mm.max || 8, cfg.count)); }
   $('count').value = String(cfg.count); $('countVal').textContent = String(cfg.count);
   $('round').value = String(cfg.round);
   $('title').value = cfg.title;
   $('players').value = cfg.players;
   $('names').value = cfg.names;
   $('brand').value = cfg.brand;
+  const opts = (id, list, val) => { $(id).innerHTML = list.map(([v, l]) => `<option value="${v}">${l}</option>`).join(''); $(id).value = val; };
+  opts('pic', [['random', 'Rastgele']].concat(pics.pictureIds().map((p) => [p, (p.startsWith('flag') ? 'Bayrak: ' : 'Meyve: ') + pics.pictureInfo(p).label])), cfg.pic);
+  opts('song', [['random', 'Rastgele']].concat(Object.entries(SONGS).map(([k, v]) => [k, v.name])), cfg.song);
   showFor();
 }
 
@@ -173,12 +183,12 @@ function paintAll() {
 function makeGame(w, h) {
   const m = MODES[cfg.mode];
   const theme = THEMES[cfg.theme];
-  if (m.subjects === 'fruit') {
+  if (m.subjects !== 'teams') {
     entities = [];
-    return m.create({ W: w, H: h, theme, seed: cfg.seed, art: cfg.art, cuts: cfg.cuts, brand: cfg.brand });
+    return m.create({ W: w, H: h, theme, seed: cfg.seed, art: cfg.art, cuts: cfg.cuts, pic: cfg.pic, brand: cfg.brand, texts: { title: cfg.title || undefined } });
   }
   entities = ent.buildEntities(cfg.kind, cfg.count, { players: cfg.players, names: cfg.names }, shuffler(cfg.seed));
-  return m.create({ W: w, H: h, entities, theme, seed: cfg.seed, brand: cfg.brand, texts: { title: cfg.title || 'WHO WINS?', sub: `ROUND ${cfg.round}` } });
+  return m.create({ W: w, H: h, entities, theme, seed: cfg.seed, brand: cfg.brand, song: cfg.song === 'random' ? null : cfg.song, texts: { title: cfg.title || undefined, sub: `ROUND ${cfg.round}` } });
 }
 
 function rebuild() {
@@ -265,6 +275,8 @@ onText('title', 'title');
 onText('players', 'players');
 onText('names', 'names');
 onText('brand', 'brand');
+$('pic').addEventListener('change', () => { cfg.pic = $('pic').value; rebuild(); });
+$('song').addEventListener('change', () => { cfg.song = $('song').value; rebuild(); });
 
 $('shuffle').addEventListener('click', () => { cfg.seed = (cfg.seed % 99999) + 1; rebuild(); });
 $('random').addEventListener('click', () => {
@@ -273,7 +285,8 @@ $('random').addEventListener('click', () => {
   cfg.mode = live[Math.floor(r() * live.length)];
   cfg.theme = Object.keys(THEMES)[Math.floor(r() * Object.keys(THEMES).length)];
   cfg.kind = KINDS[Math.floor(r() * KINDS.length)][0];
-  cfg.count = 3 + Math.floor(r() * 4);
+  const mm = MODES[cfg.mode];
+  cfg.count = (mm.min || 2) + Math.floor(r() * ((mm.max || 8) - (mm.min || 2) + 1));
   cfg.art = Object.keys(ARTS)[Math.floor(r() * Object.keys(ARTS).length)];
   cfg.seed = 1 + Math.floor(r() * 99999);
   paintAll();
@@ -344,7 +357,7 @@ $('export').addEventListener('click', async () => {
 });
 $('cancel').addEventListener('click', () => { cancelled = true; });
 
-window.__preview = { setTime(x) { t = x; draw(); }, get duration() { return game.duration; }, cfg, rebuild, async exportBytes() { const out = document.createElement('canvas'); out.width = 1080; out.height = 1920; const r = await encodeMp4({ game: makeGame(1080, 1920), canvas: out }); rebuild(); return new Uint8Array(await r.blob.arrayBuffer()); } };
+window.__preview = { setTime(x) { t = x < 0 ? game.duration + x : x; draw(); }, get duration() { return game.duration; }, cfg, rebuild, async exportBytes() { const out = document.createElement('canvas'); out.width = 1080; out.height = 1920; const r = await encodeMp4({ game: makeGame(1080, 1920), canvas: out }); rebuild(); return new Uint8Array(await r.blob.arrayBuffer()); } };
 paintAll();
 rebuild();
 }

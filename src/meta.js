@@ -5,6 +5,50 @@ const pick = (arr, seed) => arr[Math.abs(seed) % arr.length];
 
 const KIND_WORD = { color: 'color', flag: 'country', player: 'player', name: 'name' };
 
+const vs = (names) => names.join(' vs ');
+const EXTRA = {
+  press: ({ word, names, round, brand }) => ({
+    titles: [`Which ${word} survives the hydraulic press? Round ${round}`, `${vs(names)} | Press Survival #${round}`, `Last ${word} standing wins! Press #${round}`, `Can ${names[0] || 'it'} dodge the press?`],
+    desc: `Presses slam down at random. Watch the warning stripes. Get caught and you're crushed. Last one standing wins.\n\nPick your winner before the end!\n\nNew round every day on ${brand}.`,
+    tags: ['#satisfying', '#hydraulicpress', '#simulation', '#whowins', '#asmr', '#shorts'],
+  }),
+  escape: ({ word, names, info, brand }) => ({
+    titles: [`Every bounce = +1 ball. Which ${word} escapes first?`, `${vs(names)} | Ball Escape Race`, `Can 100 balls escape the spinning ring?`, `This ring keeps multiplying balls…`],
+    desc: `Each bounce clones the ball. Slip out of the gap to score. First to the goal wins.\n\nNew race every day on ${brand}.`,
+    tags: ['#satisfying', '#simulation', '#bouncingball', '#asmr', '#oddlysatisfying', '#shorts'],
+  }),
+  melody: ({ info, brand }) => ({
+    titles: ['Guess the song from the bouncing ball', 'Every bounce plays one note. Name this song!', 'Only real music fans get this one', 'Can you name the tune before the last ring?'],
+    desc: `Every bounce plays the next note of a classic tune. Write the song in the comments before the reveal!\n\nAll tunes are public domain.\n\nNew song every day on ${brand}.`,
+    tags: ['#guessthesong', '#satisfying', '#music', '#bouncingball', '#asmr', '#shorts'],
+  }),
+  sort: ({ info, brand }) => ({
+    titles: [`AI solves the color sort puzzle in ${info.moves} moves`, 'Could you solve it in fewer moves?', 'The most satisfying ball sort ever', 'Watch AI sort every ball perfectly'],
+    desc: `A solver sorts every tube one move at a time: ${info.moves} moves. Think you can beat it? Tell us in the comments.\n\nNew puzzle every day on ${brand}.`,
+    tags: ['#satisfying', '#ballsort', '#puzzle', '#asmr', '#oddlysatisfying', '#shorts'],
+  }),
+  merge: ({ brand }) => ({
+    titles: ['Can it merge all the way to RAINBOW?', 'The most satisfying merge ever 🌈', 'Same colors merge… until RAINBOW', 'Red to rainbow in one jar'],
+    desc: `Two balls of the same color merge into the next color of the rainbow. Can it reach RAINBOW?\n\nNew merge every day on ${brand}.`,
+    tags: ['#satisfying', '#merge', '#rainbow', '#asmr', '#oddlysatisfying', '#shorts'],
+  }),
+  sand: ({ info, brand }) => ({
+    titles: ['Guess the picture before the sand runs out', 'Only 1% guess it before 50%', 'Sand art: what is it?', 'Pause when you know it!'],
+    desc: `Colored sand builds a picture from the bottom up. Write your guess in the comments before the reveal!\n\nNew sand picture every day on ${brand}.`,
+    tags: ['#satisfying', '#sandart', '#guess', '#pixelart', '#asmr', '#shorts'],
+  }),
+  zoom: ({ info, brand }) => ({
+    titles: ['This zoom never ends…', 'Infinite pixel zoom: name them all!', 'Zoom into one pixel. Then again. And again.', 'How many did you name?'],
+    desc: `Every pixel hides another picture. It loops forever. Pictures: ${info.answer}.\n\nNew zoom every day on ${brand}.`,
+    tags: ['#infinitezoom', '#pixelart', '#satisfying', '#loop', '#asmr', '#shorts'],
+  }),
+  evolution: ({ info, brand }) => ({
+    titles: ['AI learns to walk: Gen 1 vs Gen 100', `From flopping to ${info.answer} in 100 generations`, 'Watch evolution teach this creature to walk', 'Generation 1 can\'t walk. Generation 100…'],
+    desc: `A tiny creature evolves with a genetic algorithm. Generation 1 flops; generation 100 walks ${info.answer}.\n\nWhat should it learn next? Comment below.\n\nNew experiment every day on ${brand}.`,
+    tags: ['#ai', '#evolution', '#simulation', '#satisfying', '#science', '#shorts'],
+  }),
+};
+
 export function makeMeta({ mode, kind, entities, round, seed, info, brand }) {
   let titles, desc, tags;
   if (mode === 'pixelcut') {
@@ -16,6 +60,13 @@ export function makeMeta({ mode, kind, entities, round, seed, info, brand }) {
     ];
     desc = `Every cut doubles the detail. Pause when you know the answer and write it in the comments before the reveal.\n\nA new pixel puzzle every day on ${brand}.`;
     tags = ['#satisfying', '#asmr', '#guessthefruit', '#pixelart', '#puzzle', '#shorts'];
+  } else if (EXTRA[mode]) {
+    const word = KIND_WORD[kind] || 'team';
+    const names = (entities || []).slice(0, 4).map((e) => e.name.charAt(0) + e.name.slice(1).toLowerCase());
+    ({ titles, desc, tags } = EXTRA[mode]({ word, names, round, info, brand, entities, kind }));
+    if (kind === 'flag') tags.push('#countries');
+    if (kind === 'player') tags.push('#football');
+    if (kind === 'name' && entities && entities.length) desc += '\n\nWant your name in the next one? Comment it below.';
   } else {
     const word = KIND_WORD[kind] || 'team';
     const names = entities.slice(0, 4).map((e) => e.name.charAt(0) + e.name.slice(1).toLowerCase());

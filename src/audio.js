@@ -135,3 +135,81 @@ export function fanfare(sr = 44100) {
     return out;
   });
 }
+
+// Metal crunch for a crushed ball.
+export function crunch(sr = 44100) {
+  return memo(`k${sr}`, () => {
+    const n = Math.round(sr * 0.35), nz = noiseBurst(n, 31), out = new Float32Array(n);
+    let lp = 0;
+    for (let i = 0; i < n; i++) {
+      const t = i / sr;
+      lp += (nz[i] - lp) * 0.3;
+      const grit = (Math.floor(t * 180) % 2 ? 1 : 0.4);
+      out[i] = lp * grit * Math.exp(-t / 0.09) + 0.5 * Math.sin(TAU * (90 + 200 * Math.exp(-t * 30)) * t) * Math.exp(-t / 0.08);
+    }
+    return out;
+  });
+}
+
+// Hydraulic hiss: filtered noise that swells then fades.
+export function hiss(sr = 44100, len = 0.5) {
+  return memo(`h${len}${sr}`, () => {
+    const n = Math.round(sr * len), nz = noiseBurst(n, 17), out = new Float32Array(n);
+    let prev = 0;
+    for (let i = 0; i < n; i++) {
+      const t = i / sr, k = t / len;
+      const hp = nz[i] - prev; prev = nz[i];
+      out[i] = hp * 0.35 * Math.sin(Math.PI * k) ** 2;
+    }
+    return out;
+  });
+}
+
+// Soft sand tick: tiny high noise grain.
+export function grain(sr = 44100, v = 0) {
+  return memo(`g${v}${sr}`, () => {
+    const n = Math.round(sr * 0.02), nz = noiseBurst(n, 300 + v), out = new Float32Array(n);
+    let prev = 0;
+    for (let i = 0; i < n; i++) { const t = i / sr; const hp = nz[i] - prev; prev = nz[i]; out[i] = hp * Math.exp(-t / 0.004); }
+    return out;
+  });
+}
+
+// Bright bell chime for a finished goal (a sorted tube, a broken ring).
+export function chime(f = 1046.5, sr = 44100) {
+  return memo(`ch${f.toFixed(1)}${sr}`, () => {
+    const n = Math.round(sr * 1.2), out = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const t = i / sr;
+      out[i] = Math.min(1, t / 0.002) * (0.5 * Math.sin(TAU * f * t) * Math.exp(-t / 0.4) + 0.25 * Math.sin(TAU * f * 2.76 * t) * Math.exp(-t / 0.15) + 0.1 * Math.sin(TAU * f * 5.4 * t) * Math.exp(-t / 0.05));
+    }
+    return out;
+  });
+}
+
+// Airy whoosh for zooms and transitions.
+export function whoosh(sr = 44100, len = 0.8) {
+  return memo(`w${len}${sr}`, () => {
+    const n = Math.round(sr * len), nz = noiseBurst(n, 5), out = new Float32Array(n);
+    let lp = 0;
+    for (let i = 0; i < n; i++) {
+      const t = i / sr, k = t / len;
+      const a = 0.02 + 0.25 * k;
+      lp += (nz[i] - lp) * a;
+      out[i] = lp * Math.sin(Math.PI * k) ** 2 * 0.8;
+    }
+    return out;
+  });
+}
+
+// Plucked tone for melodies: warmer than the marimba, with a soft tail.
+export function pluck(f, sr = 44100, len = 0.7) {
+  return memo(`pl${f.toFixed(1)}${sr}${len}`, () => {
+    const n = Math.round(sr * len), out = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const t = i / sr;
+      out[i] = Math.min(1, t / 0.003) * Math.exp(-t / 0.28) * (Math.sin(TAU * f * t) + 0.45 * Math.sin(TAU * 2 * f * t) * Math.exp(-t / 0.12) + 0.2 * Math.sin(TAU * 3 * f * t) * Math.exp(-t / 0.06));
+    }
+    return out;
+  });
+}

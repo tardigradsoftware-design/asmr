@@ -178,7 +178,8 @@ function distinctColors(list) {
   const used = [];
   return list.map((e) => {
     let color = e.color;
-    if (used.some((u) => near(u, color))) {
+    // Plain colours are already distinct and their names must match what is shown.
+    if (e.kind !== 'color' && used.some((u) => near(u, color))) {
       let best = -1;
       for (const r of RAINBOW) {
         const d = Math.min(...used.map((u) => dist(u, r.color)));
