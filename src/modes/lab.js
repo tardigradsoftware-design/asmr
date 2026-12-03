@@ -49,8 +49,14 @@ function getRun(o) {
     while (!run.finished && performance.now() - t0 < ms) {
       sim.step(); sim.step();
       const st = sim.st, n = st.n, xy = new Int16Array(n * 2), g = new Uint8Array(n);
-      for (let i = 0; i < n; i++) { xy[i * 2] = Math.max(-8000, Math.min(8000, st.x[i])) * 4; xy[i * 2 + 1] = Math.max(-8000, Math.min(8000, st.y[i])) * 4; g[i] = st.g[i] & 255; }
-      run.frames.push({ xy, g, n });
+      let sq = null;
+      for (let i = 0; i < n; i++) {
+        xy[i * 2] = Math.max(-8000, Math.min(8000, st.x[i])) * 4; xy[i * 2 + 1] = Math.max(-8000, Math.min(8000, st.y[i])) * 4; g[i] = st.g[i] & 255;
+        // Squeeze: press (0..1) and its direction, kept only for balls being pressed.
+        const pr = st.press[i];
+        if (pr > 0.04) { sq = sq || new Uint8Array(n * 2); sq[i * 2] = Math.min(255, pr * 255); sq[i * 2 + 1] = (((st.pang[i] / TAU) % 1 + 1) % 1) * 255; }
+      }
+      run.frames.push({ xy, g, n, sq });
       if (st.burstT >= 0 && run.endT === Infinity) run.endT = st.burstT + POST;
       if (st.t >= run.endT) run.finished = true;
     }
@@ -81,7 +87,9 @@ export function createLab({ W, H, seed, texts = {}, brand = '', lab = {} }) {
   let rainbowHue = 0;
   const pattern = ramPattern(o.ram, s);
   function drawPart(c, p) {
-    const ax = P(p.ax), ay = P(p.ay), bx = P(p.bx), by = P(p.by), w = P(p.r * 2);
+    const ax = P(p.ax), ay = P(p.ay), by = P(p.by), w = P(p.r * 2);
+    // A zero-length segment draws nothing, so round parts (hubs, wheels) get a tiny length.
+    const bx = P(p.bx) + (p.ax === p.bx && p.ay === p.by ? 0.01 : 0);
     c.lineCap = 'round';
     const line = (style, width, dx = 0, dy = 0) => { c.strokeStyle = style; c.lineWidth = width; c.beginPath(); c.moveTo(ax + dx, ay + dy); c.lineTo(bx + dx, by + dy); c.stroke(); };
     const L = Math.hypot(bx - ax, by - ay) || 1, nx = -(by - ay) / L, ny = (bx - ax) / L;
@@ -95,6 +103,15 @@ export function createLab({ W, H, seed, texts = {}, brand = '', lab = {} }) {
       case 'rubber': line('#2a0d0d', w); line('#8f1f1f', w * 0.82); break;
       case 'steel': line('#3c4249', w); line('#9aa3ad', w * 0.8); line('#eef2f5', w * 0.2, -nx * w * 0.18, -ny * w * 0.18); break;
       default: line(pattern.edge, w); line(pattern.fill, w * 0.84); break; // wood, carbon, granite, candy
+    }
+    // Wheels: spokes and a hub so the turning is visible.
+    if (p.ang !== undefined) {
+      const r = P(p.r);
+      c.strokeStyle = 'rgba(0,0,0,0.35)'; c.lineWidth = P(7); c.beginPath();
+      for (let k = 0; k < 5; k++) { const q = p.ang + (k / 5) * TAU; c.moveTo(ax + Math.cos(q) * r * 0.22, ay + Math.sin(q) * r * 0.22); c.lineTo(ax + Math.cos(q) * r * 0.78, ay + Math.sin(q) * r * 0.78); }
+      c.stroke();
+      c.lineWidth = P(4); c.beginPath(); c.arc(ax, ay, r * 0.86, 0, TAU); c.stroke();
+      c.fillStyle = 'rgba(0,0,0,0.4)'; c.beginPath(); c.arc(ax, ay, r * 0.16, 0, TAU); c.fill();
     }
   }
 
@@ -136,15 +153,25 @@ export function createLab({ W, H, seed, texts = {}, brand = '', lab = {} }) {
       c.restore();
     }
     // Balls.
-    const { xy, g, n } = f, sr = spriteR;
+    const { xy, g, n, sq } = f, sr = spriteR;
+    // Squeezed balls flatten against what presses them and tremble just before they pop.
+    const squash = (i, x, y, paint) => {
+      const p = sq[i * 2] / 255, a = (sq[i * 2 + 1] / 255) * TAU, j = p > 0.7 ? (h01(fi * 31 + i) - 0.5) * P(3) * p : 0;
+      c.save(); c.translate(x + j, y - j); c.rotate(a); c.scale(1 - 0.42 * p, 1 + 0.3 * p); paint(); c.restore();
+    };
+    const pressed = (i) => sq && sq[i * 2] > 0;
     if (o.ball === 'flat') {
       for (let col = 0; col < pal.length; col++) {
         c.fillStyle = pal[col]; c.beginPath();
-        for (let i = 0; i < n; i++) { if (g[i] % pal.length !== col) continue; const x = P(xy[i * 2] / 4), y = P(xy[i * 2 + 1] / 4); c.moveTo(x + sr, y); c.arc(x, y, sr, 0, TAU); }
+        for (let i = 0; i < n; i++) { if (g[i] % pal.length !== col || pressed(i)) continue; const x = P(xy[i * 2] / 4), y = P(xy[i * 2 + 1] / 4); c.moveTo(x + sr, y); c.arc(x, y, sr, 0, TAU); }
         c.fill();
       }
+      if (sq) for (let i = 0; i < n; i++) if (pressed(i)) { c.fillStyle = pal[g[i] % pal.length]; squash(i, P(xy[i * 2] / 4), P(xy[i * 2 + 1] / 4), () => { c.beginPath(); c.arc(0, 0, sr, 0, TAU); c.fill(); }); }
     } else {
-      for (let i = 0; i < n; i++) c.drawImage(sprites[g[i] % pal.length], P(xy[i * 2] / 4) - sr - 2, P(xy[i * 2 + 1] / 4) - sr - 2);
+      for (let i = 0; i < n; i++) {
+        const img = sprites[g[i] % pal.length], x = P(xy[i * 2] / 4), y = P(xy[i * 2 + 1] / 4);
+        if (pressed(i)) squash(i, x, y, () => c.drawImage(img, -sr - 2, -sr - 2)); else c.drawImage(img, x - sr - 2, y - sr - 2);
+      }
     }
     // Crush effects for recent crushes.
     if (o.effect !== 'none') {
