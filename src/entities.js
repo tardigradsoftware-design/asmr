@@ -158,7 +158,36 @@ export function buildEntities(kind, count, opts = {}, shuffle = (a) => a) {
     list = parseLines(opts.names || NAMES_DEFAULT).map((n, i) => ({ kind: 'name', name: n.slice(0, 16), color: RAINBOW[i % RAINBOW.length].color }));
   }
   if (!opts.keepOrder) list = shuffle(list);
-  return list.slice(0, Math.max(1, count));
+  return distinctColors(list.slice(0, Math.max(1, count)));
+}
+
+function rgb(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+function dist(a, b) {
+  const [r1, g1, b1] = rgb(a), [r2, g2, b2] = rgb(b);
+  return Math.hypot(r1 - r2, g1 - g2, b1 - b2);
+}
+const near = (a, b) => dist(a, b) < 80;
+
+// Two contestants with near-identical colours are hard to tell apart on screen:
+// the later one gets the rainbow colour farthest from those already on screen.
+function distinctColors(list) {
+  const used = [];
+  return list.map((e) => {
+    let color = e.color;
+    if (used.some((u) => near(u, color))) {
+      let best = -1;
+      for (const r of RAINBOW) {
+        const d = Math.min(...used.map((u) => dist(u, r.color)));
+        if (d > best) { best = d; color = r.color; }
+      }
+    }
+    used.push(color);
+    return color === e.color ? e : { ...e, color };
+  });
 }
 
 function initials(name) {

@@ -1,6 +1,6 @@
 // Line War: drawing, timing and sound around the rules in linewar-sim.js.
 
-import { simulate, cloneState, step, ARENA } from './linewar-sim.js';
+import { simulate, cloneState, step, ARENA, SLOTS, slotAngle } from './linewar-sim.js';
 import { drawBadge } from '../entities.js';
 import { drawBackground, sticker, roundRect, easeOutBack, FONT_NUM, FONT_TITLE } from '../hud.js';
 import { Mixer, marimba, snip, clack, pop, fanfare, scaleFreq } from '../audio.js';
@@ -43,16 +43,19 @@ export function createLineWar({ W, H, entities, theme, seed, texts = {}, brand =
 
   function drawArena(c, st, t) {
     const { cx, cy, R } = ARENA;
+    // One thin line per owned wall slot, so every line reads on its own.
+    const wx = new Float32Array(SLOTS), wy = new Float32Array(SLOTS);
+    for (let k = 0; k < SLOTS; k++) { wx[k] = P(cx + Math.cos(slotAngle(k)) * R); wy[k] = P(cy + Math.sin(slotAngle(k)) * R); }
     c.save();
-    c.globalCompositeOperation = theme.light ? 'source-over' : 'lighter';
-    c.lineWidth = P(1.1);
+    c.lineWidth = Math.max(1, P(1.15));
+    c.globalAlpha = 0.9;
     st.teams.forEach((tm, i) => {
-      if (!tm.alive || !tm.lines.length) return;
+      if (!tm.alive || !tm.count) return;
       c.strokeStyle = entities[i].color;
-      c.globalAlpha = theme.light ? 0.75 : 0.5;
       c.beginPath();
-      for (const a of tm.lines) {
-        c.moveTo(P(cx + Math.cos(a) * R), P(cy + Math.sin(a) * R));
+      for (let k = 0; k < SLOTS; k++) {
+        if (st.owner[k] !== i) continue;
+        c.moveTo(wx[k], wy[k]);
         c.lineTo(P(tm.x), P(tm.y));
       }
       c.stroke();
@@ -69,12 +72,26 @@ export function createLineWar({ W, H, entities, theme, seed, texts = {}, brand =
     c.stroke();
     c.restore();
 
+    // The wall takes the colour of whoever holds each slot.
+    c.save();
+    c.lineWidth = P(5);
+    const step2 = (Math.PI * 2) / SLOTS;
+    for (let k = 0; k < SLOTS; k++) {
+      const o = st.owner[k];
+      if (o < 0 || !st.teams[o].alive) continue;
+      c.strokeStyle = entities[o].color;
+      c.beginPath();
+      c.arc(P(cx), P(cy), P(R), k * step2, (k + 1) * step2 + 0.002);
+      c.stroke();
+    }
+    c.restore();
+
     // Sparks where lines were cut, rings where a team went out.
     const from = firstAfter(ev, t - 0.6);
     for (let i = from; i < ev.length && ev[i].t <= t; i++) {
       const e = ev[i], age = t - e.t;
       if (e.type === 'cut' && age < 0.4) {
-        c.fillStyle = entities[e.victim].color;
+        c.fillStyle = entities[e.victim >= 0 ? e.victim : e.team].color;
         const n = Math.min(8, 2 + e.n);
         for (let k = 0; k < n; k++) {
           const a = h01(i * 13 + k) * Math.PI * 2, sp = 60 + h01(i * 7 + k) * 160;
@@ -90,7 +107,7 @@ export function createLineWar({ W, H, entities, theme, seed, texts = {}, brand =
         c.beginPath();
         c.arc(P(e.x), P(e.y), P(20 + age * 160), 0, 7);
         c.stroke();
-      } else if (e.type === 'hit' && age < 0.7) {
+      } else if (e.type === 'hit' && e.n > 0 && age < 0.7) {
         c.globalAlpha = 1 - age / 0.7;
         c.fillStyle = entities[e.team].color;
         c.font = `800 ${P(20)}px ${FONT_NUM}`;
@@ -134,7 +151,7 @@ export function createLineWar({ W, H, entities, theme, seed, texts = {}, brand =
       c.fillStyle = tm.alive ? theme.text : '#999';
       c.font = `800 ${P(cw > 110 ? 24 : 19)}px ${FONT_NUM}`;
       c.textAlign = 'left';
-      c.fillText(String(tm.alive ? tm.lines.length : 0), P(x + 48), P(y + ch / 2 + 8));
+      c.fillText(String(tm.alive ? tm.count : 0), P(x + 48), P(y + ch / 2 + 8));
     }
     c.globalAlpha = 1;
   }

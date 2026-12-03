@@ -1,10 +1,15 @@
-// Line War rules, no drawing. Teams bounce inside a ring. Each wall hit pins a fan of
-// lines from the wall to the team's ball. A ball that crosses an enemy line cuts it.
-// A team whose lines are all cut is out. The last team standing wins.
+// Line War rules, no drawing.
+// The ring wall is split into evenly spaced slots. Each slot holds at most one line, from
+// the wall to the ball of the team that owns it, so every line stands apart from the next.
+// A wall hit claims a fan of slots around the hit point (taking any enemy slots there).
+// Lines never cross: when two teams' lines meet, the one being swept into is cut.
+// A team with no lines left after the opening grace period is out. Last team standing wins.
 // Deterministic: same seed, same match. State can be copied for fast seeking.
 
 export const ARENA = { cx: 360, cy: 610, R: 300 };
+export const SLOTS = 480;
 const DT = 1 / 60;
+const TAU = Math.PI * 2;
 
 function rand(st) {
   st.rs = (st.rs + 0x6d2b79f5) | 0;
@@ -13,50 +18,89 @@ function rand(st) {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
 
+export const slotAngle = (k) => ((k + 0.5) / SLOTS) * TAU;
+const slotOf = (a) => ((Math.floor(((a % TAU) + TAU) % TAU / TAU * SLOTS)) % SLOTS + SLOTS) % SLOTS;
+
 export function initState(teamCount, seed, opts = {}) {
   const st = {
     t: 0, rs: (seed * 2654435761) | 0, done: false, winner: -1, endT: 0,
-    speed: opts.speed || 330, grace: opts.grace ?? 10, fan: opts.fan || 40, maxLines: opts.maxLines || 500, r: opts.radius || 20,
-    teams: [],
+    speed: opts.speed || 330, grace: opts.grace ?? 10, fan: opts.fan || 26, r: opts.radius || 20,
+    owner: new Int8Array(SLOTS).fill(-1), teams: [],
   };
   const { cx, cy, R } = ARENA;
   for (let i = 0; i < teamCount; i++) {
-    const a = (i / teamCount) * Math.PI * 2 + rand(st) * 0.4;
-    const d = R * 0.45;
-    const dir = rand(st) * Math.PI * 2;
-    st.teams.push({
-      x: cx + Math.cos(a) * d, y: cy + Math.sin(a) * d,
-      vx: Math.cos(dir), vy: Math.sin(dir),
-      alive: true, had: true, lines: [], cuts: 0, outT: 0,
-    });
-    // Starting fan toward the nearest wall, so nobody starts with nothing to lose.
-    const tm = st.teams[st.teams.length - 1];
-    const n0 = opts.start || 70;
-    for (let k = 0; k < n0; k++) tm.lines.push(a + (k / (n0 - 1) - 0.5) * 0.9);
+    const a = (i / teamCount) * TAU + rand(st) * 0.4;
+    const dir = rand(st) * TAU;
+    st.teams.push({ x: cx + Math.cos(a) * R * 0.45, y: cy + Math.sin(a) * R * 0.45, vx: Math.cos(dir), vy: Math.sin(dir), alive: true, count: 0, cuts: 0, outT: 0 });
+    // Opening fan toward the nearest wall, so nobody starts with nothing to lose.
+    claim(st, i, slotOf(a), opts.start || 34, null);
   }
   return st;
 }
 
 export function cloneState(st) {
-  return { ...st, teams: st.teams.map((tm) => ({ ...tm, lines: tm.lines.slice() })) };
+  return { ...st, owner: st.owner.slice(), teams: st.teams.map((tm) => ({ ...tm })) };
 }
 
-// Squared distance from point P to segment AB, counting only the part of AB away from B.
-function segDist2(px, py, ax, ay, bx, by, keep) {
-  const dx = bx - ax, dy = by - ay;
-  const L2 = dx * dx + dy * dy || 1;
-  let u = ((px - ax) * dx + (py - ay) * dy) / L2;
-  if (u > keep) return Infinity;
-  if (u < 0) u = 0;
-  const qx = ax + u * dx - px, qy = ay + u * dy - py;
-  return qx * qx + qy * qy;
+function setOwner(st, k, team) {
+  const prev = st.owner[k];
+  if (prev === team) return;
+  if (prev >= 0) st.teams[prev].count--;
+  if (team >= 0) st.teams[team].count++;
+  st.owner[k] = team;
+}
+
+// Claims n slots centred on slot h. Enemy slots inside the fan are cut.
+function claim(st, team, h, n, events) {
+  let added = 0, stolen = 0;
+  for (let d = 0; d < n; d++) {
+    const k = (h + (d % 2 ? (d + 1) / 2 : -d / 2) + SLOTS) % SLOTS;
+    const o = st.owner[k];
+    if (o === team) continue;
+    if (o >= 0) { stolen++; st.teams[team].cuts++; }
+    setOwner(st, k, team);
+    added++;
+  }
+  if (events && stolen) {
+    const a = slotAngle(h);
+    events.push({ t: st.t, type: 'cut', team, victim: -1, n: stolen, x: ARENA.cx + Math.cos(a) * ARENA.R, y: ARENA.cy + Math.sin(a) * ARENA.R });
+  }
+  return added;
+}
+
+// Where the ray from (ax,ay) through (bx,by) leaves the ring.
+function exitSlot(ax, ay, bx, by) {
+  const { cx, cy, R } = ARENA;
+  let dx = bx - ax, dy = by - ay;
+  const L = Math.hypot(dx, dy) || 1;
+  dx /= L; dy /= L;
+  const ox = ax - cx, oy = ay - cy;
+  const b = ox * dx + oy * dy;
+  const c = ox * ox + oy * oy - R * R;
+  const s = -b + Math.sqrt(Math.max(0, b * b - c));
+  return slotOf(Math.atan2(oy + dy * s, ox + dx * s));
+}
+
+function segHit(px, py, qx, qy, ux, uy, vx, vy) {
+  const rx = qx - px, ry = qy - py, sx = vx - ux, sy = vy - uy;
+  const den = rx * sy - ry * sx;
+  if (Math.abs(den) < 1e-9) return null;
+  const t = ((ux - px) * sy - (uy - py) * sx) / den;
+  const u = ((ux - px) * ry - (uy - py) * rx) / den;
+  if (t <= 0 || t >= 1 || u <= 0 || u >= 1) return null;
+  return { t, u, x: px + t * rx, y: py + t * ry };
+}
+
+function wallPoint(k) {
+  const a = slotAngle(k);
+  return [ARENA.cx + Math.cos(a) * ARENA.R, ARENA.cy + Math.sin(a) * ARENA.R];
 }
 
 // Advances one fixed step. events: array that receives sound/visual events.
 export function step(st, events) {
   const { cx, cy, R } = ARENA;
   const teams = st.teams;
-  const sp = st.speed * (1 + st.t * 0.012);
+  const sp = st.speed * (1 + st.t * 0.01);
   const r = st.r;
   st.t += DT;
   if (st.done) return;
@@ -82,13 +126,9 @@ export function step(st, events) {
       const m = Math.hypot(vx, vy);
       a.vx = vx / m; a.vy = vy / m;
       if (a.vx * nx + a.vy * ny > -0.15) { a.vx -= nx * 0.6; a.vy -= ny * 0.6; const k = Math.hypot(a.vx, a.vy); a.vx /= k; a.vy /= k; }
-      const hit = Math.atan2(ny, nx);
-      const fanN = Math.max(3, Math.round(st.fan * (1 - Math.min(0.75, st.t / 120)) + rand(st) * 6));
-      const width = 0.22 + rand(st) * 0.2;
-      for (let k = 0; k < fanN; k++) a.lines.push(hit + (k / (fanN - 1) - 0.5) * width);
-      if (a.lines.length > st.maxLines) a.lines.splice(0, a.lines.length - st.maxLines);
-      a.had = true;
-      events.push({ t: st.t, type: 'hit', team: i, n: fanN, x: a.x, y: a.y });
+      const n = Math.round(st.fan * (1 - Math.min(0.6, st.t / 120)) + rand(st) * 20);
+      const added = claim(st, i, slotOf(Math.atan2(ny, nx)), n, events);
+      events.push({ t: st.t, type: 'hit', team: i, n: added, x: a.x, y: a.y });
     }
   }
 
@@ -115,33 +155,53 @@ export function step(st, events) {
     }
   }
 
-  // Cutting: a ball crossing an enemy line removes it.
-  const cutR2 = (r * 0.95) ** 2;
+  // Crossing lines. Seen from ball A, B's line from slot q to ball B covers the wall arc
+  // between q and the point where the ray A->B leaves the ring. Every A line anchored in
+  // that arc crosses it. The line whose ball is nearer the crossing is the one sweeping,
+  // so it survives and the other is cut.
+  const owner = st.owner;
+  const tally = new Map();
+  for (let q = 0; q < SLOTS; q++) {
+    const bi = owner[q];
+    if (bi < 0) continue;
+    const B = teams[bi];
+    const [qx, qy] = wallPoint(q);
+    for (let ai = 0; ai < teams.length && owner[q] === bi; ai++) {
+      if (ai === bi) continue;
+      const A = teams[ai];
+      if (!A.alive || A.count === 0) continue;
+      const e = exitSlot(A.x, A.y, B.x, B.y);
+      const cross = (qx - A.x) * (B.y - A.y) - (qy - A.y) * (B.x - A.x);
+      const dir = cross < 0 ? -1 : 1;
+      const span = dir > 0 ? (e - q + SLOTS) % SLOTS : (q - e + SLOTS) % SLOTS;
+      for (let s = 1, p = q; s <= span; s++) {
+        p = (p + dir + SLOTS) % SLOTS;
+        if (owner[p] !== ai) continue;
+        const [px, py] = wallPoint(p);
+        const hit = segHit(px, py, A.x, A.y, qx, qy, B.x, B.y);
+        if (!hit) continue;
+        // hit.t: share of A's line from the wall; hit.u: share of B's line from the wall.
+        const winA = hit.t > hit.u;
+        const loserSlot = winA ? q : p;
+        const w = winA ? ai : bi, l = winA ? bi : ai;
+        setOwner(st, loserSlot, -1);
+        teams[w].cuts++;
+        const key = w * 16 + l;
+        const g = tally.get(key) || { n: 0, x: 0, y: 0 };
+        g.n++; g.x = hit.x; g.y = hit.y;
+        tally.set(key, g);
+        if (winA) break;
+      }
+    }
+  }
+  for (const [key, g] of tally) events.push({ t: st.t, type: 'cut', team: key >> 4, victim: key & 15, n: g.n, x: g.x, y: g.y });
+
   for (let i = 0; i < teams.length; i++) {
-    const a = teams[i];
-    if (!a.alive) continue;
-    for (let j = 0; j < teams.length; j++) {
-      if (j === i) continue;
-      const b = teams[j];
-      if (!b.alive || !b.lines.length) continue;
-      const keep = 1 - (r * 2.2) / R;
-      let removed = 0;
-      for (let k = b.lines.length - 1; k >= 0; k--) {
-        const ax = cx + Math.cos(b.lines[k]) * R, ay = cy + Math.sin(b.lines[k]) * R;
-        if (segDist2(a.x, a.y, ax, ay, b.x, b.y, keep) < cutR2) {
-          b.lines.splice(k, 1);
-          removed++;
-        }
-      }
-      if (removed) {
-        a.cuts += removed;
-        events.push({ t: st.t, type: 'cut', team: i, victim: j, n: removed, x: a.x, y: a.y });
-        if (b.lines.length === 0 && st.t > st.grace) {
-          b.alive = false;
-          b.outT = st.t;
-          events.push({ t: st.t, type: 'out', team: j, by: i, x: b.x, y: b.y });
-        }
-      }
+    const tm = teams[i];
+    if (tm.alive && tm.count === 0 && st.t > st.grace) {
+      tm.alive = false;
+      tm.outT = st.t;
+      events.push({ t: st.t, type: 'out', team: i, x: tm.x, y: tm.y });
     }
   }
 
@@ -149,9 +209,9 @@ export function step(st, events) {
   const limit = st.t > 75;
   if (alive.length <= 1 || limit) {
     let w = -1;
-    teams.forEach((tm, i) => { if (tm.alive && (w < 0 || tm.lines.length > teams[w].lines.length)) w = i; });
+    teams.forEach((tm, i) => { if (tm.alive && (w < 0 || tm.count > teams[w].count)) w = i; });
     if (w < 0) w = 0;
-    if (limit) teams.forEach((tm, i) => { if (i !== w && tm.alive) { tm.alive = false; tm.outT = st.t; events.push({ t: st.t, type: 'out', team: i, by: w, x: tm.x, y: tm.y }); } });
+    if (limit) teams.forEach((tm, i) => { if (i !== w && tm.alive) { tm.alive = false; tm.outT = st.t; events.push({ t: st.t, type: 'out', team: i, x: tm.x, y: tm.y }); } });
     st.done = true;
     st.winner = w;
     st.endT = st.t;
