@@ -38,8 +38,8 @@ const EXTRA = {
     tags: ['#satisfying', '#sandart', '#guess', '#pixelart', '#asmr', '#shorts'],
   }),
   zoom: ({ info, brand }) => ({
-    titles: ['This zoom never ends…', 'Infinite pixel zoom: name them all!', 'Zoom into one pixel. Then again. And again.', 'How many did you name?'],
-    desc: `Every pixel hides another picture. It loops forever. Pictures: ${info.answer}.\n\nNew zoom every day on ${brand}.`,
+    titles: ['Wait for the ending… 🤯', 'What is it part of? Keep zooming out…', 'From an eye to the whole galaxy', 'This zoom never ends…'],
+    desc: `Every picture is just one pixel of something bigger. Guess what comes next before it zooms out! Watch till the end…\n\nNew zoom every day on ${brand}.`,
     tags: ['#infinitezoom', '#pixelart', '#satisfying', '#loop', '#asmr', '#shorts'],
   }),
   evolution: ({ info, brand }) => ({
