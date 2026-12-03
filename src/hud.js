@@ -3,9 +3,11 @@
 
 export const THEMES = {
   midnight: { label: 'Gece', bg: ['#14434a', '#061619'], glow: 'rgba(90,230,205,0.20)', plate: '#1d5157', groove: '#0a2226', slab: '#f3ead8', text: '#fff6e5', accent: '#ffb547', ink: '#03191c' },
-  bubblegum: { label: 'Şeker', bg: ['#ff9cc5', '#f2508f'], glow: 'rgba(255,255,255,0.35)', plate: '#ffd1e3', groove: '#b52f68', slab: '#fff4f8', text: '#ffffff', accent: '#fff26b', ink: '#8c0f45' },
+  bubblegum: { label: 'Şeker', bg: ['#ff9cc5', '#f2508f'], glow: 'rgba(255,255,255,0.35)', plate: '#ffd1e3', groove: '#b52f68', slab: '#fff4f8', text: '#ffffff', accent: '#fff26b', ink: '#8c0f45', light: true },
   lime: { label: 'Neon', bg: ['#2b2b2b', '#0e0e0e'], glow: 'rgba(198,255,61,0.16)', plate: '#353535', groove: '#121212', slab: '#f2f2ea', text: '#f4f4f4', accent: '#c6ff3d', ink: '#000000' },
-  sky: { label: 'Gökyüzü', bg: ['#93d6ff', '#3487dc'], glow: 'rgba(255,255,255,0.30)', plate: '#e8f5ff', groove: '#1b5ba3', slab: '#ffffff', text: '#ffffff', accent: '#ffe04a', ink: '#0f3a6e' },
+  sky: { label: 'Gökyüzü', bg: ['#93d6ff', '#3487dc'], glow: 'rgba(255,255,255,0.30)', plate: '#e8f5ff', groove: '#1b5ba3', slab: '#ffffff', text: '#ffffff', accent: '#ffe04a', ink: '#0f3a6e', light: true },
+  void: { label: 'Gece Yarısı', bg: ['#0a0a0a', '#000000'], glow: 'rgba(255,255,255,0.06)', plate: '#1a1a1a', groove: '#050505', slab: '#f5f5f5', text: '#ffffff', accent: '#ff3b5c', ink: '#000000' },
+  sunset: { label: 'Gün Batımı', bg: ['#ff8a5c', '#5b2a86'], glow: 'rgba(255,220,150,0.30)', plate: '#ffd3b0', groove: '#4a1f6e', slab: '#fff6ea', text: '#ffffff', accent: '#ffe066', ink: '#3a0f52' },
 };
 
 export const TEXT = {
@@ -17,7 +19,7 @@ export const FONT_TITLE = '"Baloo 2", "Arial Black", sans-serif';
 export const FONT_NUM = '"Rubik", "Arial Black", sans-serif';
 
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
-const easeOutBack = (x) => { const c = 1.9; return 1 + (c + 1) * (x - 1) ** 3 + c * (x - 1) ** 2; };
+export const easeOutBack = (x) => { const c = 1.9; return 1 + (c + 1) * (x - 1) ** 3 + c * (x - 1) ** 2; };
 
 export function drawBackground(c, W, H, th) {
   const g = c.createLinearGradient(0, 0, 0, H);
@@ -33,7 +35,7 @@ export function drawBackground(c, W, H, th) {
 }
 
 // Text with a solid offset shadow, like a printed sticker.
-function sticker(c, s, text, x, y, size, fill, ink) {
+export function sticker(c, s, text, x, y, size, fill, ink) {
   c.font = `800 ${size * s}px ${FONT_TITLE}`;
   c.textAlign = 'center';
   c.textBaseline = 'alphabetic';
@@ -47,7 +49,7 @@ function sticker(c, s, text, x, y, size, fill, ink) {
   c.fillText(text, x, y);
 }
 
-function roundRect(c, x, y, w, h, r) {
+export function roundRect(c, x, y, w, h, r) {
   c.beginPath();
   c.roundRect(x, y, w, h, r);
 }
