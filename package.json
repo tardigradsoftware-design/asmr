@@ -1,0 +1,25 @@
+{
+  "name": "asmr",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tardigradsoftware-design/asmr.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/tardigradsoftware-design/asmr/issues"
+  },
+  "homepage": "https://github.com/tardigradsoftware-design/asmr#readme",
+  "dependencies": {
+    "@fontsource/lilita-one": "^5.3.0",
+    "@fontsource/rubik": "^5.3.0",
+    "three": "^0.170.0"
+  }
+}
