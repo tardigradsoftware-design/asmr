@@ -66,6 +66,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
     <div class="row" data-for="fruit"><span>Meyve</span><div class="chips" id="arts"></div></div>
     <label class="row" data-for="fruit"><span>Kesik sayısı: <b id="cutsVal"></b></span><input id="cuts" type="range" min="30" max="140" step="2"></label>
 
+    <div data-for="lab" id="labBox" class="labbox"></div>
     <label class="row" data-for="picture"><span>Resim</span><select id="pic"></select></label>
     <label class="row" data-for="song"><span>Şarkı</span><select id="song"></select></label>
     <div class="row" data-for="teams"><span>Yarışmacılar</span><div class="chips" id="kinds"></div></div>
@@ -99,8 +100,8 @@ const showErr = (e) => { $('err').textContent = 'Hata: ' + (e && e.message || e)
 window.addEventListener('error', (e) => showErr(e.error || e.message));
 window.addEventListener('unhandledrejection', (e) => showErr(e.reason));
 
-const [{ MODES }, { ARTS }, hud, ent, { makeMeta }, { rng }, { encodeMp4 }, pics, { SONGS }] = await Promise.all([
-  import('./src/modes/index.js'), import('./src/art.js'), import('./src/hud.js'), import('./src/entities.js'), import('./src/meta.js'), import('./src/plan.js'), import('./src/export.js'), import('./src/modes/pictures.js'), import('./src/modes/songs.js'),
+const [{ MODES }, { ARTS }, hud, ent, { makeMeta }, { rng }, { encodeMp4 }, pics, { SONGS }, labMod] = await Promise.all([
+  import('./src/modes/index.js'), import('./src/art.js'), import('./src/hud.js'), import('./src/entities.js'), import('./src/meta.js'), import('./src/plan.js'), import('./src/export.js'), import('./src/modes/pictures.js'), import('./src/modes/songs.js'), import('./src/modes/lab.js'),
 ]);
 const { THEMES, drawSafeZones } = hud;
 
@@ -110,7 +111,7 @@ const W = view.width, H = view.height;
 await Promise.all([document.fonts.load('800 62px "Baloo 2"', 'GUESSİŞĞ'), document.fonts.load('800 40px Rubik', '0123')]);
 
 const KINDS = [['color', 'Renkler'], ['flag', 'Bayraklar'], ['player', 'Futbolcular'], ['name', 'İzleyici isimleri']];
-const DEFAULTS = { mode: 'linewar', art: 'watermelon', theme: 'midnight', cuts: 90, seed: 1, kind: 'color', count: 4, round: 1, title: '', players: ent.PLAYERS_DEFAULT, names: ent.NAMES_DEFAULT, brand: '@RainbowASMR001', sound: true, safe: false, pic: 'random', song: 'random' };
+const DEFAULTS = { mode: 'linewar', art: 'watermelon', theme: 'midnight', cuts: 90, seed: 1, kind: 'color', count: 4, round: 1, title: '', players: ent.PLAYERS_DEFAULT, names: ent.NAMES_DEFAULT, brand: '@RainbowASMR001', sound: true, safe: false, pic: 'random', song: 'random', lab: {} };
 let saved = {};
 try { saved = JSON.parse(localStorage.getItem('rainbow-studio') || '{}'); } catch {}
 const cfg = Object.assign({}, DEFAULTS, saved);
@@ -159,6 +160,33 @@ function showFor() {
   });
 }
 
+// Machine Lab settings: built once from the mode's option lists.
+const LABSEL = [['machine', 'Makine'], ['arena', 'Arena'], ['ram', 'Makine görünümü'], ['ball', 'Top stili'], ['palette', 'Renkler'], ['effect', 'Ezilme efekti'], ['sound', 'Ezilme sesi'], ['bg', 'Arka plan'], ['text', 'Yazı'], ['size', 'Top boyu']];
+const LABRANGE = [['copies', 'Her ezilmede kopya', 2, 5, 1], ['start', 'Başlangıç topu', 1, 20, 1], ['speed', 'Top hızı', 200, 700, 20], ['mspeed', 'Makine hızı', 0.5, 2, 0.1], ['burst', 'Patlama: top sayısı', 300, 5000, 100], ['maxTime', 'Patlama: en geç (sn)', 15, 60, 1]];
+const labGet = (k) => (cfg.lab && cfg.lab[k] != null ? cfg.lab[k] : labMod.LAB_DEFAULTS[k]);
+const labSet = (k, v) => { cfg.lab = Object.assign({}, cfg.lab, { [k]: v }); };
+{
+  const box = $('labBox');
+  for (const [k, label] of LABSEL) {
+    const l = document.createElement('label'); l.className = 'row';
+    l.innerHTML = `<span>${label}</span><select id="lab_${k}">${labMod.LAB_OPTIONS[k].map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select>`;
+    box.appendChild(l);
+    l.querySelector('select').addEventListener('change', (e) => { labSet(k, e.target.value); rebuild(); });
+  }
+  for (const [k, label, mn, mx, st] of LABRANGE) {
+    const l = document.createElement('label'); l.className = 'row';
+    l.innerHTML = `<span>${label}: <b id="labv_${k}"></b></span><input id="lab_${k}" type="range" min="${mn}" max="${mx}" step="${st}">`;
+    box.appendChild(l);
+    const inp = l.querySelector('input');
+    inp.addEventListener('input', () => { $('labv_' + k).textContent = inp.value; });
+    inp.addEventListener('change', () => { labSet(k, Number(inp.value)); rebuild(); });
+  }
+}
+function paintLab() {
+  for (const [k] of LABSEL) $('lab_' + k).value = String(labGet(k));
+  for (const [k] of LABRANGE) { $('lab_' + k).value = String(labGet(k)); $('labv_' + k).textContent = String(labGet(k)); }
+}
+
 function paintAll() {
   chips('modes', Object.entries(MODES).map(([k, m]) => [k, m.soon ? m.label + ' · yakında' : m.label, m.soon]), 'mode');
   chips('arts', Object.entries(ARTS).map(([k, a]) => [k, a.tr.charAt(0) + a.tr.slice(1).toLocaleLowerCase('tr')]), 'art');
@@ -176,6 +204,7 @@ function paintAll() {
   const opts = (id, list, val) => { $(id).innerHTML = list.map(([v, l]) => `<option value="${v}">${l}</option>`).join(''); $(id).value = val; };
   opts('pic', [['random', 'Rastgele']].concat(pics.pictureIds().map((p) => [p, (p.startsWith('flag') ? 'Bayrak: ' : 'Meyve: ') + pics.pictureInfo(p).label])), cfg.pic);
   opts('song', [['random', 'Rastgele']].concat(Object.entries(SONGS).map(([k, v]) => [k, v.name])), cfg.song);
+  paintLab();
   showFor();
 }
 
@@ -185,7 +214,7 @@ function makeGame(w, h) {
   const theme = THEMES[cfg.theme];
   if (m.subjects !== 'teams') {
     entities = [];
-    return m.create({ W: w, H: h, theme, seed: cfg.seed, art: cfg.art, cuts: cfg.cuts, pic: cfg.pic, brand: cfg.brand, texts: { title: cfg.title || undefined } });
+    return m.create({ W: w, H: h, theme, seed: cfg.seed, art: cfg.art, cuts: cfg.cuts, pic: cfg.pic, lab: cfg.lab, brand: cfg.brand, texts: { title: cfg.title || undefined } });
   }
   entities = ent.buildEntities(cfg.kind, cfg.count, { players: cfg.players, names: cfg.names }, shuffler(cfg.seed));
   return m.create({ W: w, H: h, entities, theme, seed: cfg.seed, brand: cfg.brand, song: cfg.song === 'random' ? null : cfg.song, texts: { title: cfg.title || undefined, sub: `ROUND ${cfg.round}` } });
@@ -289,6 +318,12 @@ $('random').addEventListener('click', () => {
   cfg.count = (mm.min || 2) + Math.floor(r() * ((mm.max || 8) - (mm.min || 2) + 1));
   cfg.art = Object.keys(ARTS)[Math.floor(r() * Object.keys(ARTS).length)];
   cfg.seed = 1 + Math.floor(r() * 99999);
+  if (cfg.mode === 'lab') {
+    const lab = Object.assign({}, cfg.lab);
+    for (const [k] of LABSEL) { const list = labMod.LAB_OPTIONS[k].filter(([v]) => v !== 'none' || k === 'text'); lab[k] = list[Math.floor(r() * list.length)][0]; }
+    lab.copies = 2 + Math.floor(r() * 3);
+    cfg.lab = lab;
+  }
   paintAll();
   rebuild();
 });

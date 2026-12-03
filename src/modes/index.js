@@ -14,6 +14,7 @@ import { createEvolution } from './evolution.js';
 import { createSand } from './sand.js';
 import { createZoom } from './zoom.js';
 import { createSort } from './sort.js';
+import { createLab } from './lab.js';
 
 // One WebGL engine per output size (preview and export), reused across rebuilds:
 // browsers allow only a few WebGL contexts at once.
@@ -42,6 +43,7 @@ function createPixelMode({ W, H, theme, seed, art, cuts, brand }) {
 }
 
 export const MODES = {
+  lab: { label: 'Makine Lab', subjects: 'lab', create: createLab },
   pixelcut: { label: 'Piksel Kesim', subjects: 'fruit', create: createPixelMode },
   linewar: { label: 'Çizgi Savaşı', subjects: 'teams', min: 2, max: 8, create: createLineWar },
   press: { label: 'Pres (1 → 3 bölünme)', subjects: 'none', create: createCrush },

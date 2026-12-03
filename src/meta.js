@@ -7,6 +7,11 @@ const KIND_WORD = { color: 'color', flag: 'country', player: 'player', name: 'na
 
 const vs = (names) => names.join(' vs ');
 const EXTRA = {
+  lab: ({ brand }) => ({
+    titles: ['Every crushed ball comes back as more… until it bursts 🤯', 'From 1 ball to thousands in seconds', 'This machine never stops multiplying balls', 'Wait for the burst… 💥'],
+    desc: `One ball, one machine. Every ball it crushes comes back as several copies, until the arena can't hold them anymore. Wait for the burst!\n\nNew video every day on ${brand}.`,
+    tags: ['#satisfying', '#oddlysatisfying', '#simulation', '#physics', '#asmr', '#shorts'],
+  }),
   press: ({ brand }) => ({
     titles: ['Every crushed ball splits into 3… how many fit?', 'From 1 ball to 10,000 in 30 seconds', 'Can the glass hold them all? 🤯', 'This press never stops splitting balls'],
     desc: `Every ball the press crushes bursts into 3 smaller balls. 1, 3, 9… until the glass is full. Guess the final number before the end!\n\nNew video every day on ${brand}.`,

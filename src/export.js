@@ -43,6 +43,8 @@ export async function encodeMp4({ game, canvas, fps = 30, onProgress = () => {},
   const venc = new VideoEncoder({ output: (chunk, meta) => muxer.addVideoChunk(chunk, meta), error: (e) => { failure = e; } });
   venc.configure(vcfg);
 
+  // Modes that simulate ahead finish here, so the length is exact.
+  if (game.prepare) await game.prepare((k) => onProgress(k * 0.1));
   const frames = Math.ceil(game.duration * fps);
   let aenc = null;
   if (audio) {
