@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Piksel Kesim Önizleme</title>
+<style>
+/* VOICE: a quiet editing desk; the video is the only loud thing.
+   IDEA: a phone-sized monitor with a transport bar under it, like an editor's viewer.
+   PICTURE: the live 9:16 frame, as large as the screen allows.
+   COLOUR and TYPE: near-black desk, white text, the video's own amber as the one accent; Rubik.
+   LAYOUT: frame on top, transport, then settings in one column; side by side above 900px. */
+@font-face{font-family:"Baloo 2";font-weight:800;src:url(fonts/baloo2-800.woff2) format("woff2");unicode-range:U+0000-00FF,U+2000-206F}
+@font-face{font-family:"Baloo 2";font-weight:800;src:url(fonts/baloo2-800-ext.woff2) format("woff2");unicode-range:U+0100-024F}
+@font-face{font-family:"Rubik";font-weight:800;src:url(fonts/rubik-800.woff2) format("woff2");unicode-range:U+0000-00FF,U+2000-206F}
+@font-face{font-family:"Rubik";font-weight:800;src:url(fonts/rubik-800-ext.woff2) format("woff2");unicode-range:U+0100-024F}
+:root{color-scheme:light dark;--bg:light-dark(#f1efe9,#121212);--panel:light-dark(#ffffff,#1d1d1d);--ink:light-dark(#151515,#f2f2f2);--mute:light-dark(#5d5d5d,#a3a3a3);--line:light-dark(#dedad0,#2e2e2e);--acc:#ffb547;--acc-ink:#2a1a00}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif;overflow-x:clip}
+main{max-width:1100px;margin:0 auto;padding:12px max(4vw,12px) 40px;display:grid;gap:18px}
+@media(min-width:900px){main{grid-template-columns:auto minmax(0,1fr);align-items:start;padding-top:28px}}
+h1{font-size:20px;margin:4px 0 0;font-weight:800}
+.stage{display:grid;gap:10px;justify-items:center}
+#view{display:block;height:min(68vh,calc((100vw - 24px) * 16 / 9));aspect-ratio:9/16;max-width:100%;border-radius:18px;background:#000;box-shadow:0 10px 40px rgba(0,0,0,.35)}
+.transport{display:flex;align-items:center;gap:12px;width:100%;max-width:520px}
+#play{flex:none;width:52px;height:52px;border-radius:50%;border:0;background:var(--acc);color:var(--acc-ink);font-size:20px;cursor:pointer}
+#scrub{flex:1;accent-color:var(--acc);height:44px}
+#time{flex:none;font-variant-numeric:tabular-nums;color:var(--mute);font-size:14px;white-space:nowrap}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;display:grid;gap:16px}
+.row{display:grid;gap:8px}
+.row>span{font-size:14px;color:var(--mute)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips button{min-height:44px;padding:0 16px;border-radius:22px;border:1px solid var(--line);background:transparent;color:var(--ink);font:inherit;font-size:15px;cursor:pointer}
+.chips button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+input[type=range]{width:100%;accent-color:var(--acc);height:44px}
+input[type=text]{min-height:44px;font:inherit;font-size:16px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.note{font-size:14px;color:var(--mute);margin:0}
+#err{color:#e0453a;font-size:14px;white-space:pre-wrap}
+</style>
+</head>
+<body>
+<main>
+  <section class="stage">
+    <canvas id="view" width="540" height="960" aria-label="Video önizleme"></canvas>
+    <div class="transport">
+      <button id="play" aria-label="Oynat">▶</button>
+      <input id="scrub" type="range" min="0" max="1000" value="0" aria-label="Zaman">
+      <span id="time">0.0 / 0.0 sn</span>
+    </div>
+    <p id="err"></p>
+  </section>
+  <section class="panel">
+    <h1>Piksel Kesim · önizleme</h1>
+    <p class="note">Ayar değiştirince video baştan hesaplanır. Ses için ▶'e bas.</p>
+    <div class="row"><span>Meyve</span><div class="chips" id="arts"></div></div>
+    <div class="row"><span>Tema</span><div class="chips" id="themes"></div></div>
+    <div class="row"><span>Videodaki dil</span><div class="chips" id="langs"></div></div>
+    <label class="row"><span>Kesik sayısı: <b id="cutsVal"></b></span><input id="cuts" type="range" min="30" max="140" step="2"></label>
+    <div class="row"><span>Kesim deseni</span><div class="chips"><button id="shuffle">Yeni desen</button><button id="sound" aria-pressed="true">Ses açık</button><button id="safe" aria-pressed="false">Shorts alanları</button></div></div>
+    <label class="row"><span>Kanal adı (videonun üstünde)</span><input id="brand" type="text" value="@kanaladi" maxlength="28"></label>
+  </section>
+</main>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}
+</script>
+<script type="module">
+{
+const $ = (id) => document.getElementById(id);
+const showErr = (e) => { $('err').textContent = 'Hata: ' + (e && e.message || e); };
+window.addEventListener('error', (e) => showErr(e.error || e.message));
+window.addEventListener('unhandledrejection', (e) => showErr(e.reason));
+
+const [{ createPixelCut }, { ARTS }, hud, { synthTrack }] = await Promise.all([
+  import('./src/scene.js'), import('./src/art.js'), import('./src/hud.js'), import('./src/sfx.js'),
+]);
+const { THEMES, drawBackground, drawHUD, drawSafeZones } = hud;
+
+const view = $('view');
+const ctx = view.getContext('2d');
+const W = view.width, H = view.height;
+const gl = document.createElement('canvas');
+const engine = createPixelCut(gl, { width: W, height: H, shadowSize: 1024 });
+await Promise.all([document.fonts.load('800 62px "Baloo 2"', 'GUESSİŞĞ'), document.fonts.load('800 40px Rubik', '0123')]);
+
+let saved = {};
+try { saved = JSON.parse(localStorage.getItem('pixelcut') || '{}'); } catch {}
+const cfg = Object.assign({ art: 'watermelon', theme: 'midnight', lang: 'en', cuts: 90, seed: 1, brand: '@kanaladi', sound: true, safe: false }, saved);
+
+let plan, track = null, buffer = null;
+let t = 0, playing = false, clock0 = 0, actx = null, src = null;
+
+function save() { try { localStorage.setItem('pixelcut', JSON.stringify(cfg)); } catch {} }
+
+function chips(id, items, key) {
+  const box = $(id);
+  box.innerHTML = '';
+  for (const [value, label] of items) {
+    const b = document.createElement('button');
+    b.textContent = label;
+    b.setAttribute('aria-pressed', String(cfg[key] === value));
+    b.addEventListener('click', () => { cfg[key] = value; chips(id, items, key); rebuild(); });
+    box.appendChild(b);
+  }
+}
+
+function rebuild() {
+  save();
+  stopAudio();
+  plan = engine.configure({ art: cfg.art, theme: THEMES[cfg.theme], cuts: cfg.cuts, seed: cfg.seed });
+  track = null; buffer = null;
+  t = Math.min(t, plan.duration);
+  if (playing) startAudio();
+  draw();
+}
+
+function ensureTrack() {
+  if (!track) track = synthTrack(plan, 44100);
+  if (actx && !buffer) {
+    buffer = actx.createBuffer(2, track.L.length, track.sampleRate);
+    buffer.copyToChannel(track.L, 0);
+    buffer.copyToChannel(track.R, 1);
+  }
+}
+
+function stopAudio() { if (src) { try { src.stop(); } catch {} src = null; } }
+
+function startAudio() {
+  clock0 = performance.now() / 1000 - t;
+  if (!cfg.sound || !actx) return;
+  ensureTrack();
+  src = actx.createBufferSource();
+  src.buffer = buffer;
+  src.connect(actx.destination);
+  src.start(0, t);
+  clock0 = actx.currentTime - t;
+}
+
+function now() { return cfg.sound && actx && src ? actx.currentTime - clock0 : performance.now() / 1000 - clock0; }
+
+function draw() {
+  const st = engine.render(t);
+  drawBackground(ctx, W, H, THEMES[cfg.theme]);
+  ctx.drawImage(gl, 0, 0);
+  drawHUD(ctx, W, H, { t, cuts: st.cuts, pixels: st.pixels, plan, art: ARTS[cfg.art], lang: cfg.lang, brand: cfg.brand, theme: THEMES[cfg.theme] });
+  if (cfg.safe) drawSafeZones(ctx, W, H);
+  $('scrub').value = String(Math.round((t / plan.duration) * 1000));
+  $('time').textContent = `${t.toFixed(1)} / ${plan.duration.toFixed(1)} sn`;
+}
+
+function loop() {
+  if (!playing) return;
+  t = now();
+  if (t >= plan.duration) { t = 0; stopAudio(); startAudio(); }
+  draw();
+  requestAnimationFrame(loop);
+}
+
+$('play').addEventListener('click', async () => {
+  if (playing) {
+    playing = false; stopAudio();
+    $('play').textContent = '▶'; $('play').setAttribute('aria-label', 'Oynat');
+    return;
+  }
+  if (cfg.sound && !actx) {
+    try { actx = new AudioContext(); } catch { actx = null; }
+  }
+  if (actx && actx.state === 'suspended') { try { await actx.resume(); } catch {} }
+  if (t >= plan.duration - 0.05) t = 0;
+  playing = true;
+  $('play').textContent = '❚❚'; $('play').setAttribute('aria-label', 'Durdur');
+  startAudio();
+  requestAnimationFrame(loop);
+});
+
+$('scrub').addEventListener('input', () => {
+  t = (Number($('scrub').value) / 1000) * plan.duration;
+  if (playing) { stopAudio(); startAudio(); }
+  draw();
+});
+
+chips('arts', Object.entries(ARTS).map(([k, a]) => [k, a.tr.charAt(0) + a.tr.slice(1).toLocaleLowerCase('tr')]), 'art');
+chips('themes', Object.entries(THEMES).map(([k, th]) => [k, th.label]), 'theme');
+chips('langs', [['en', 'İngilizce'], ['tr', 'Türkçe']], 'lang');
+
+$('cuts').value = String(cfg.cuts);
+$('cutsVal').textContent = String(cfg.cuts);
+$('cuts').addEventListener('input', () => { $('cutsVal').textContent = $('cuts').value; });
+$('cuts').addEventListener('change', () => { cfg.cuts = Number($('cuts').value); rebuild(); });
+$('shuffle').addEventListener('click', () => { cfg.seed = (cfg.seed % 9999) + 1; rebuild(); });
+const toggle = (id, key, on, off) => {
+  const b = $(id);
+  const paint = () => { b.setAttribute('aria-pressed', String(cfg[key])); if (on) b.textContent = cfg[key] ? on : off; };
+  paint();
+  b.addEventListener('click', () => { cfg[key] = !cfg[key]; paint(); save(); if (key === 'sound') { stopAudio(); if (playing) startAudio(); } draw(); });
+};
+toggle('sound', 'sound', 'Ses açık', 'Ses kapalı');
+toggle('safe', 'safe');
+$('brand').value = cfg.brand;
+$('brand').addEventListener('input', () => { cfg.brand = $('brand').value; save(); draw(); });
+
+window.__preview = { setTime(x) { t = x; draw(); }, get plan() { return plan; } };
+rebuild();
+}
+</script>
+</body>
+</html>
